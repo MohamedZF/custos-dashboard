@@ -64,6 +64,22 @@
 #dash-root .lx-jump a { color: var(--color-fg-muted); text-decoration: none; border-bottom: 1px dotted currentColor; }
 #dash-root .lx-jump a:hover { color: var(--color-fg); }
 #dash-root .lx-sec { scroll-margin-top: 12px; }
+#dash-root .lx-range-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+#dash-root .lx-dl-open { font: inherit; font-size: var(--cds-font-size-body); margin-top: 14px; padding: 7px 14px; border: 1px solid var(--color-border-line); border-radius: 8px; background: var(--color-panel); color: var(--color-fg); cursor: pointer; display: inline-flex; gap: 8px; align-items: center; }
+#dash-root .lx-dl-open:hover { border-color: var(--color-fg); }
+#dash-root .lx-dl-badge { font-size: var(--cds-font-size-caption); padding: 1px 7px; border-radius: 999px; background: var(--color-fg); color: var(--color-bg); font-weight: 600; }
+#dash-root .lx-dl-dialog { width: min(940px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; padding: 20px 22px; border: 1px solid var(--color-border-line); border-radius: 12px; background: var(--color-bg); color: var(--color-fg); box-sizing: border-box; }
+#dash-root .lx-dl-dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
+#dash-root .lx-dl-dhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#dash-root .lx-dl-dhead h2 { margin: 0; font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); }
+#dash-root .lx-dl-x { font: inherit; font-size: 1.1rem; border: 0; background: transparent; color: var(--color-fg-muted); cursor: pointer; padding: 4px 8px; }
+#dash-root .lx-dl-block { border-top: 1px solid var(--color-border-line); padding-top: 14px; margin-top: 14px; }
+#dash-root .lx-dl-block h3 { margin: 0 0 10px; font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); }
+#dash-root .lx-dl-kinds { margin-top: 0; }
+#dash-root .lx-dl-current { display: flex; flex-direction: column; gap: 4px; min-width: 9rem; max-width: 16rem; }
+#dash-root .lx-dl-current #dl-current { font-variant-numeric: tabular-nums; padding: 6px 0; font-weight: 600; }
+#dash-root .lx-dl-cap { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+#dash-root .lx-dl-file { font-size: var(--cds-font-size-caption); padding: 6px 12px; border: 1px solid var(--color-border-line); border-radius: 6px; cursor: pointer; color: var(--color-fg); }
 #dash-root .lx-dl-form { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; margin-top: var(--cds-gap-sm); }
 #dash-root .lx-dl-form label { display: flex; flex-direction: column; gap: 4px; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); min-width: 0; }
 #dash-root .lx-dl-form select, #dash-root .lx-dl-form input { font: inherit; font-size: var(--cds-font-size-body); color: var(--color-fg); background: var(--color-bg); border: 1px solid var(--color-border-line); border-radius: 6px; padding: 6px 8px; max-width: 100%; }
@@ -135,10 +151,43 @@
     <h1 id="name">Custos tag</h1>
     <p class="lx-take" id="take">Custos V12 tag. Every Sigfox frame reaches this page a few minutes after the backend receives it. Times are SAST.</p>
     <div class="lx-meta lx-meta-row"><span class="lx-status"><i></i><span id="updated">Loading…</span></span><button type="button" class="lx-link-btn" data-lock-now>Lock</button></div>
-    <div class="lx-range" role="group" aria-label="Time range">
-      <button type="button" data-range="24h" aria-pressed="true">24 hours</button><button type="button" data-range="7d" aria-pressed="false">7 days</button><button type="button" data-range="30d" aria-pressed="false">30 days</button>
+    <div class="lx-range-row">
+      <div class="lx-range" role="group" aria-label="Time range">
+        <button type="button" data-range="24h" aria-pressed="true">24 hours</button><button type="button" data-range="7d" aria-pressed="false">7 days</button><button type="button" data-range="30d" aria-pressed="false">30 days</button>
+      </div>
+      <button type="button" class="lx-dl-open" id="dl-open" aria-haspopup="dialog">Downlinks<span class="lx-dl-badge" id="dl-badge" hidden></span></button>
     </div>
-    <nav class="lx-jump" aria-label="Sections"><a href="#sec-health">Power and health</a><a href="#sec-activity">Activity</a><a href="#sec-behaviour">Behaviour</a><a href="#sec-gps">GPS</a><a href="#sec-link">Sigfox link</a><a href="#sec-downlink">Downlinks</a><a href="#sec-frames">Frames</a></nav>
+    <dialog class="lx-dl-dialog" id="dl-dialog" aria-labelledby="dl-title">
+      <div class="lx-dl-dhead"><h2 id="dl-title">Downlinks</h2><button type="button" class="lx-dl-x" id="dl-close" aria-label="Close">✕</button></div>
+      <p class="lx-note">Commands for the tag, held on the downlink server and handed to Sigfox when the tag's next downlink (D) slot frame asks for one: one per slot, at most 4 a day. The tag checks each one, saves the change and logs it with its sequence number. Anyone who has unlocked this page can queue one.</p>
+      <section class="lx-dl-block"><h3>Queue</h3>
+        <dl class="lx-facts" id="dl-status"><div><dt>Server</dt><dd>Loading…</dd></div></dl>
+        <div class="lx-tbl-wrap" style="max-height:10rem"><table class="lx-tbl" id="dl-history"></table></div>
+      </section>
+      <section class="lx-dl-block"><h3>New command</h3>
+        <div class="lx-range lx-dl-kinds" role="group" aria-label="Command"><button type="button" data-kind="setting" aria-pressed="true">Change a setting</button><button type="button" data-kind="schedule" aria-pressed="false">Frame schedule</button><button type="button" data-kind="recovery" aria-pressed="false">Recovery mode</button></div>
+        <form class="lx-dl-form" id="dl-form" autocomplete="off">
+          <label data-k="setting">Group<select id="dl-group"></select></label>
+          <label data-k="setting">Setting<select id="dl-setting"></select></label>
+          <label data-k="level">Power level<select id="dl-level"></select></label>
+          <div data-k="setting" class="lx-dl-current"><span class="lx-dl-cap">Current value</span><span id="dl-current">–</span><span class="lx-dl-cap" id="dl-current-src"></span></div>
+          <label data-k="setting">New value<input id="dl-value" size="12"><span id="dl-hint"></span></label>
+          <label data-k="schedule">From (UTC)<select id="dl-first"></select></label>
+          <label data-k="schedule">To (UTC)<select id="dl-last"></select></label>
+          <label data-k="schedule">:00<select class="dl-q"></select></label><label data-k="schedule">:15<select class="dl-q"></select></label><label data-k="schedule">:30<select class="dl-q"></select></label><label data-k="schedule">:45<select class="dl-q"></select></label>
+          <label data-k="recovery">Hours (0 ends it)<input id="dl-hours" size="6" value="24"></label>
+          <label>Sequence<input id="dl-seq" size="5" inputmode="numeric" value="1"></label>
+        </form>
+        <div class="lx-dl-hex" id="dl-hex">–</div><div class="lx-dl-why" id="dl-why"></div>
+        <div class="lx-dl-actions"><button type="button" class="lx-primary" id="dl-queue" disabled>Queue for this tag</button><button type="button" id="dl-cancel" hidden>Cancel the queued command</button><span class="lx-dl-msg" id="dl-msg" role="status"></span></div>
+        <div class="lx-dl-key" id="dl-keystate"></div>
+      </section>
+      <section class="lx-dl-block"><h3>Tag settings on file</h3>
+        <p class="lx-note" id="dl-config">Loading…</p>
+        <div class="lx-dl-actions"><label class="lx-dl-file">Replace with a CONFIG.TXT…<input type="file" id="dl-config-file" accept=".txt,text/plain" hidden></label></div>
+      </section>
+    </dialog>
+    <nav class="lx-jump" aria-label="Sections"><a href="#sec-health">Power and health</a><a href="#sec-activity">Activity</a><a href="#sec-behaviour">Behaviour</a><a href="#sec-gps">GPS</a><a href="#sec-link">Sigfox link</a><a href="#sec-frames">Frames</a></nav>
   </header>
 
   <p class="lx-card lx-range-empty" id="range-empty" hidden>No frames in this period.</p>
@@ -251,29 +300,6 @@
     <div class="lx-card"><h3>Delivery</h3><p class="lx-note">From Sigfox sequence numbers: every frame the tag sends gets the next number, so a gap is a frame that never arrived.</p>
       <dl class="lx-facts" id="link-facts"></dl>
       <div class="lx-tbl-wrap" style="max-height:12rem"><table class="lx-tbl" id="gaps"></table></div></div>
-  </div>
-
-  <h2 class="lx-sec" id="sec-downlink">Downlinks</h2>
-  <p class="lx-sec-note">Commands for the tag, held on the downlink server and handed to Sigfox when the tag's next downlink (D) slot frame asks for one: one per slot, at most 4 a day. The tag checks each command, saves the change and logs it with its sequence number.</p>
-  <div class="lx-grid">
-    <div class="lx-card"><h3>Queue</h3><p class="lx-note">What the server holds for this tag and what happened to the last command. Sending and delivery come from the server and Sigfox; a refusal by the tag shows as error 44 in its next health frame.</p>
-      <dl class="lx-facts" id="dl-status"><div><dt>Server</dt><dd>Loading…</dd></div></dl>
-      <div class="lx-tbl-wrap" style="max-height:12rem;margin-top:10px"><table class="lx-tbl" id="dl-history"></table></div></div>
-    <div class="lx-card"><h3>New command</h3><p class="lx-note">The same commands as the app's Make a downlink page. Anyone who has unlocked this page can queue one. It waits for the next D slot; queuing another replaces it.</p>
-      <form class="lx-dl-form" id="dl-form" autocomplete="off">
-        <label>Command<select id="dl-kind"><option value="setting">Change a setting</option><option value="schedule">Frame schedule</option><option value="recovery">Recovery mode</option></select></label>
-        <label data-k="setting">Setting<select id="dl-setting"></select></label>
-        <label data-k="level">Power level<select id="dl-level"><option value="0">1. full</option><option value="1">2. no_sd</option><option value="2">3. reduced</option><option value="3">4. survival</option><option value="4">5. hold</option></select></label>
-        <label data-k="setting">New value<input id="dl-value" size="12"><span id="dl-hint"></span></label>
-        <label data-k="schedule">From (UTC)<select id="dl-first"></select></label>
-        <label data-k="schedule">To (UTC)<select id="dl-last"></select></label>
-        <label data-k="schedule">:00<select class="dl-q"></select></label><label data-k="schedule">:15<select class="dl-q"></select></label><label data-k="schedule">:30<select class="dl-q"></select></label><label data-k="schedule">:45<select class="dl-q"></select></label>
-        <label data-k="recovery">Hours (0 ends it)<input id="dl-hours" size="6" value="24"></label>
-        <label>Sequence<input id="dl-seq" size="5" inputmode="numeric"></label>
-      </form>
-      <div class="lx-dl-hex" id="dl-hex">–</div><div class="lx-dl-why" id="dl-why"></div>
-      <div class="lx-dl-actions"><button type="button" class="lx-primary" id="dl-queue" disabled>Queue for this tag</button><button type="button" id="dl-cancel" hidden>Cancel the queued command</button><span class="lx-dl-msg" id="dl-msg" role="status"></span></div>
-      <div class="lx-dl-key" id="dl-keystate"></div></div>
   </div>
 
   <h2 class="lx-sec" id="sec-frames">Frames</h2>
@@ -880,13 +906,16 @@
   // ---------- downlinks (the downlink server, cloud/downlink-worker in TAG-CODE) ----------
   // The encoder is the app's (lib/downlink.dart): keep the ids and byte layout in step with it and the firmware.
   const DL_URL = 'https://custos-downlink.custos-downlink.workers.dev';
-  const DL_SET = [[1,'gps','search_max_s','GPS: longest search','n','s'],[2,'gps','first_search_s','GPS: first search after start-up','n','s'],[3,'gps','no_sky_s','GPS: give up with no sky after','n','s'],[4,'gps','min_sats','GPS: satellites needed','n',''],[5,'gps','backoff_misses','GPS: misses before backing off (0 = off)','n',''],[6,'gps','backoff_max_min','GPS: longest back-off','n','min'],[7,'gps','eph_refresh_h','GPS: ephemeris refresh (0 = off)','n','h'],[8,'gps','eph_on_s','GPS: stay on for the ephemeris','n','s'],[9,'acc','every_s','Accelerometer: a reading every','n','s'],[10,'acc','hz','Accelerometer: rate','hz','Hz'],[11,'acc','burst_s','Accelerometer: reading length','n','s'],[12,'sd','time_utc','SD write: time of day (UTC)','time',''],[13,'sd','max_min','SD write: longest per cycle','n','min'],[14,'sd','retries','SD write: retries','n',''],[15,'bluetooth','window_s','Bluetooth: window length','n','s'],[16,'bluetooth','first_s','Bluetooth: after start-up','n','s'],[17,'bluetooth','idle_min','Bluetooth: disconnect when idle for','n','min'],[18,'bluetooth','drop_wait_min','Bluetooth: advertise after a dropped link','n','min'],[19,'mortality','suspect_min','Mortality: suspected after','n','min'],[20,'mortality','confirm_min','Mortality: confirmed after','n','min'],[21,'mortality','still_mg','Mortality: still within','n','mg'],[22,'mortality','still_deg','Mortality: turned less than','n','°'],[23,'general','resume_mv','General: resume margin','n','mV'],[24,'general','leds','General: LEDs','onoff',''],[32,null,'min_mv','Power level: from','n','mV'],[33,null,'gps','Power level: GPS','onoff',''],[34,null,'acc','Power level: accelerometer','onoff',''],[35,null,'sd','Power level: SD write','onoff',''],[36,null,'sigfox','Power level: Sigfox frames','sigfox',''],[37,null,'ble','Power level: Bluetooth','ble','']]
+  const DL_SET = [[1,'gps','search_max_s','Longest search','n','s'],[2,'gps','first_search_s','First search after start-up','n','s'],[3,'gps','no_sky_s','Give up with no sky after','n','s'],[4,'gps','min_sats','Satellites needed','n',''],[5,'gps','backoff_misses','Misses before backing off (0 = off)','n',''],[6,'gps','backoff_max_min','Longest back-off','n','min'],[7,'gps','eph_refresh_h','Ephemeris refresh (0 = off)','n','h'],[8,'gps','eph_on_s','Stay on for the ephemeris','n','s'],[9,'acc','every_s','A reading every','n','s'],[10,'acc','hz','Rate','hz','Hz'],[11,'acc','burst_s','Reading length','n','s'],[12,'sd','time_utc','Time of day (UTC)','time',''],[13,'sd','max_min','Longest write per cycle','n','min'],[14,'sd','retries','Retries','n',''],[15,'bluetooth','window_s','Window length','n','s'],[16,'bluetooth','first_s','After start-up','n','s'],[17,'bluetooth','idle_min','Disconnect when idle for','n','min'],[18,'bluetooth','drop_wait_min','Advertise after a dropped link','n','min'],[19,'mortality','suspect_min','Suspected after','n','min'],[20,'mortality','confirm_min','Confirmed after','n','min'],[21,'mortality','still_mg','Still within','n','mg'],[22,'mortality','still_deg','Turned less than','n','°'],[23,'general','resume_mv','Resume margin','n','mV'],[24,'general','leds','LEDs','onoff',''],[32,null,'min_mv','From (lower limit)','n','mV'],[33,null,'gps','GPS','onoff',''],[34,null,'acc','Accelerometer','onoff',''],[35,null,'sd','SD write','onoff',''],[36,null,'sigfox','Sigfox frames','sigfox',''],[37,null,'ble','Bluetooth','ble','']]
     .map(([id, sec, key, label, kind, unit]) => ({ id, sec, key, label, kind, unit }));
+  const DL_GROUPS = [['gps', 'GPS'], ['acc', 'Accelerometer'], ['sd', 'SD card'], ['bluetooth', 'Bluetooth'], ['mortality', 'Mortality'], ['general', 'General'], [null, 'Power levels']];
   const DL_SIGFOX = ['all', 'acc_health', 'every_6h', 'off'], DL_BLE = ['every', 'hourly', 'every_6h', 'off'], DL_CODES = '-PAHD';
+  const DL_LEVELS = ['full', 'no_sd', 'reduced', 'survival', 'hold'];
   const DL_FRAMES = { P: 'Position', A: 'Activity', H: 'Health', D: 'Downlink', '-': 'None' };
   const DL_CMD = { nothing: 'Nothing', setting: 'Setting', schedule: 'Frame schedule', recovery: 'Recovery mode' };
   const DL_STATE = { pending: 'waiting for the next D slot', sent: 'sent by the server, waiting for the delivery report', delivered: 'sent to the tag by the base station', failed: 'not sent by the network', replaced: 'replaced before it was sent', cancelled: 'cancelled' };
   const hex2 = b => b.map(x => x.toString(16).padStart(2, '0')).join('').toUpperCase();
+  const dlSetting = () => DL_SET.find(x => x.id === +$('dl-setting').value) || DL_SET[0];
   function dlValue(st, t) {
     t = String(t).trim().toLowerCase();
     if (st.kind === 'onoff') return t === 'on' ? 1 : t === 'off' ? 0 : null;
@@ -896,18 +925,27 @@
     if (st.kind === 'ble') { const i = DL_BLE.indexOf(t); return i < 0 ? null : i; }
     return /^\d+$/.test(t) ? +t : null;
   }
+  // A command's value as the tag writes it in CONFIG.TXT (firmware dl_setting_text)
+  function dlValueText(st, v) {
+    if (st.kind === 'onoff') return v ? 'on' : 'off';
+    if (st.kind === 'hz') return v % 10 ? (v / 10).toFixed(1) : String(v / 10);
+    if (st.kind === 'time') return v >= 1440 ? 'off' : `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`;
+    if (st.kind === 'sigfox') return DL_SIGFOX[v] ?? String(v);
+    if (st.kind === 'ble') return DL_BLE[v] ?? String(v);
+    return String(v);
+  }
   const dlHint = st => ({ onoff: 'on or off', hz: '12.5, 26, 52 or 104', time: 'hh:mm UTC, or off', sigfox: DL_SIGFOX.join(', '), ble: DL_BLE.join(', ') })[st.kind] || (st.unit ? `in ${st.unit}` : 'a whole number');
+  let dlKind = 'setting';
   // [hex, null] or [null, why]
   function dlMake() {
     const seq = +$('dl-seq').value.trim();
     if (!/^\d+$/.test($('dl-seq').value.trim()) || seq < 1 || seq > 255) return [null, 'The sequence number must be 1-255.'];
-    const kind = $('dl-kind').value;
-    if (kind === 'setting') {
-      const st = DL_SET[+$('dl-setting').value], v = dlValue(st, $('dl-value').value);
-      if (v === null || v > 0xffffffff) return [null, `Enter the value: ${dlHint(st)}.`];
+    if (dlKind === 'setting') {
+      const st = dlSetting(), v = dlValue(st, $('dl-value').value);
+      if (v === null || v > 0xffffffff) return [null, $('dl-value').value.trim() ? `The new value must be ${dlHint(st)}.` : ''];
       return [hex2([1, st.id, st.sec === null ? +$('dl-level').value : 0, v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255, seq]), null];
     }
-    if (kind === 'schedule') {
+    if (dlKind === 'schedule') {
       const a = +$('dl-first').value, b = +$('dl-last').value;
       if (a > b) return [null, 'The first hour must not be after the last.'];
       let bits = 0; document.querySelectorAll('.dl-q').forEach((q, i) => { bits |= DL_CODES.indexOf(q.value) << (13 - 3 * i); });
@@ -917,27 +955,81 @@
     if (!/^\d+$/.test(h) || +h > 720) return [null, 'Recovery is 0-720 hours (0 ends it).'];
     return [hex2([3, +h >> 8, +h & 255, 0, 0, 0, 0, seq]), null];
   }
+
+  // ---- the tag's settings file on the server: current values ----
+  // CONFIG.TXT: [section] then key = value; a level starts as a copy of the one above it
+  function dlParseConfig(text) {
+    const sec = {}, levels = []; let cur = null;
+    for (const raw of String(text).split(/\r?\n/)) {
+      const line = raw.replace(/#.*/, '').trim();
+      if (!line) continue;
+      const h = line.match(/^\[([^\]]+)\]$/);
+      if (h) { cur = h[1].trim(); sec[cur] = sec[cur] || {}; const lv = cur.match(/^level\s+(\S+)/); if (lv) levels.push(lv[1]); continue; }
+      const kv = line.match(/^([A-Za-z0-9_]+)\s*=\s*(.*)$/);
+      if (kv && cur) sec[cur][kv[1]] = kv[2].trim();
+    }
+    return { sec, levels };
+  }
+  const CRC_T = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(str) { const b = new TextEncoder().encode(str); let c = 0xffffffff; for (const x of b) c = CRC_T[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+  let dlCfg = null, dlCfgParsed = null;
+  const dlLevelNames = () => (dlCfgParsed && dlCfgParsed.levels.length ? dlCfgParsed.levels : DL_LEVELS);
+  // The value in the file: a level setting comes from its level, or the nearest level above that sets it
+  function dlFileValue(st, level) {
+    if (!dlCfgParsed) return null;
+    if (st.sec !== null) return dlCfgParsed.sec[st.sec] ? dlCfgParsed.sec[st.sec][st.key] ?? null : null;
+    const names = dlLevelNames();
+    for (let i = Math.min(level, names.length - 1); i >= 0; i--) { const v = (dlCfgParsed.sec['level ' + names[i]] || {})[st.key]; if (v !== undefined) return v; }
+    return null;
+  }
+  // The newest setting command for this setting (and level) that reached the tag after the file was saved,
+  // and was not refused by it (no error 44 in a later health frame)
+  function dlChangedSince(st, level) {
+    if (!dlQ || !dlCfg || !dlCfg.savedAt) return null;
+    for (const x of dlQ.history) {
+      if (x.cmd !== 'setting' || x.status !== 'delivered' || !x.hex || (x.ackAt || x.sentAt || 0) < dlCfg.savedAt) continue;
+      const b = x.hex.match(/../g).map(h => parseInt(h, 16));
+      if (b[1] !== st.id || (st.sec === null && b[2] !== level)) continue;
+      if (dlTagVerdict(x).startsWith('refused')) continue;
+      return { x, text: dlValueText(st, ((b[3] << 24) | (b[4] << 16) | (b[5] << 8) | b[6]) >>> 0) };
+    }
+    return null;
+  }
+  function dlCurrent() {
+    if (dlKind !== 'setting') return;
+    const st = dlSetting(), lv = +$('dl-level').value, unit = st.unit ? ' ' + st.unit : '';
+    if (!dlCfg || !dlCfg.text) { $('dl-current').textContent = 'not known'; $('dl-current-src').textContent = 'no settings file on the server'; return; }
+    const ch = dlChangedSince(st, lv), v = dlFileValue(st, lv);
+    const pend = dlQ && dlQ.entry && dlQ.entry.status === 'pending' && dlQ.entry.cmd === 'setting' ? dlQ.entry : null;
+    let pendTxt = '';
+    if (pend) { const b = pend.hex.match(/../g).map(h => parseInt(h, 16)); if (b[1] === st.id && (st.sec !== null || b[2] === lv)) pendTxt = ` · ${dlValueText(st, ((b[3] << 24) | (b[4] << 16) | (b[5] << 8) | b[6]) >>> 0)} queued (sequence ${pend.seq})`; }
+    if (ch) { $('dl-current').textContent = ch.text + unit; $('dl-current-src').textContent = `set by downlink ${ch.x.seq} on ${dlTime(ch.x.ackAt || ch.x.sentAt)}${pendTxt}`; return; }
+    $('dl-current').textContent = v === null ? 'not in the file' : v + unit;
+    $('dl-current-src').textContent = (v === null ? 'the tag uses its built-in default' : `from ${dlCfg.version || 'the settings file'}`) + pendTxt;
+  }
+  function dlConfigInfo() {
+    const el = $('dl-config');
+    if (!dlCfg || !dlCfg.text) { el.textContent = 'The server has no copy of this tag\'s settings yet, so current values are not known. Add the tag\'s CONFIG.TXT (from the app\'s Settings tab) below.'; return; }
+    const check = crc32(dlCfg.text) & 63;
+    const su = [...all].reverse().find(f => f.type === 'start-up' && f.d && typeof f.d.config === 'number');
+    const match = !su ? 'No start-up frame yet to check it against.'
+      : su.d.config === check ? `It matches the tag: the ${sast(su.time)} start-up frame reports the same config check (${check}).`
+      : `The ${sast(su.time)} start-up frame reports config check ${su.d.config}, not ${check}: the tag ${su.time > dlCfg.savedAt ? 'is running other settings' : 'may have been changed since'}.`;
+    el.textContent = `Version ${dlCfg.version || '?'}, ${dlCfg.source || 'saved'} (on file since ${dlTime(dlCfg.savedAt)}). ${match} Settings changed by downlink since then are shown as current, unless the tag refused them.`;
+  }
+
+  // ---- queue, server and key ----
   // The server's dashboard key comes with the site, encrypted with the site password (downlink-key.enc.json,
   // scripts/downlink-key.mjs), so anyone who has unlocked the page can queue.
-  let dlStarted = false;
-  let dlKey = '', dlKeyState = 'loading', dlQ = null, dlS = null, dlSeqTouched = false;
+  let dlStarted = false, dlKey = '', dlKeyState = 'loading', dlQ = null, dlS = null, dlSeqTouched = false;
   async function dlOpenKey() {
     if (dlKey) return;
     try { const p = await CustosLock.open(await CustosLock.fetchBundle('downlink-key.enc.json')); dlKey = (p && p.key) || ''; dlKeyState = dlKey ? 'ok' : 'locked'; }
     catch (e) { dlKeyState = e.status === 404 ? 'missing' : 'error'; }
   }
   const dlTime = t => t ? sast(t).slice(5) : '–';
-  function dlForm() {
-    const kind = $('dl-kind').value, st = DL_SET[+$('dl-setting').value];
-    document.querySelectorAll('#dl-form [data-k]').forEach(el => { el.hidden = el.dataset.k === 'level' ? !(kind === 'setting' && st.sec === null) : el.dataset.k !== kind; });
-    $('dl-hint').textContent = dlHint(st);
-    const [hex, why] = dlMake();
-    $('dl-hex').textContent = hex || '–'; $('dl-why').textContent = why || '';
-    $('dl-queue').disabled = !hex || !dlKey;
-    $('dl-queue').title = dlKey ? '' : 'This page has no downlink key yet';
-  }
-  async function dlFetch(method, body) {
-    const r = await fetch(`${DL_URL}/queue/${TAG}`, { method, headers: { authorization: 'Bearer ' + dlKey, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  async function dlFetch(path, method, body) {
+    const r = await fetch(`${DL_URL}/${path}/${TAG}`, { method, headers: { authorization: 'Bearer ' + dlKey, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(j.error || `HTTP ${r.status}`), { status: r.status });
     return j;
@@ -950,6 +1042,27 @@
     const bad = H.find(f => f.d.last_error === 44);
     return bad ? `refused by the tag (error 44 in the ${sast(bad.time).slice(11)} health frame)` : `not refused (${H.length} health frame${H.length === 1 ? '' : 's'} since, no error 44)`;
   }
+  function dlForm() {
+    document.querySelectorAll('.lx-dl-kinds button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.kind === dlKind)));
+    const st = dlSetting();
+    document.querySelectorAll('#dl-form [data-k]').forEach(el => { el.hidden = el.dataset.k === 'level' ? !(dlKind === 'setting' && st.sec === null) : el.dataset.k !== dlKind; });
+    $('dl-hint').textContent = dlHint(st);
+    const [hex, why] = dlMake();
+    $('dl-hex').textContent = hex || '–'; $('dl-why').textContent = why || '';
+    $('dl-queue').disabled = !hex || !dlKey;
+    $('dl-queue').title = dlKey ? '' : 'This page has no downlink key yet';
+    dlCurrent();
+  }
+  function dlFillSettings() {
+    const opt = (v, t) => `<option value="${esc(v)}">${esc(t)}</option>`, g = $('dl-group').value;
+    const keep = $('dl-setting').value;
+    const list = DL_SET.filter(x => String(x.sec) === g);
+    $('dl-setting').innerHTML = list.map(x => opt(x.id, x.label)).join('');
+    if (list.some(x => String(x.id) === keep)) $('dl-setting').value = keep;
+    const lv = $('dl-level').value;
+    $('dl-level').innerHTML = dlLevelNames().map((n, i) => opt(i, `${i + 1}. ${n}`)).join('');
+    if (lv && +lv < dlLevelNames().length) $('dl-level').value = lv;
+  }
   function dlRender() {
     const e = dlQ ? dlQ.entry : dlS && dlS.current, last = dlQ ? dlQ.history[0] : dlS && dlS.last, req = (dlQ || dlS || {}).lastRequest;
     const row = (k, v) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`;
@@ -959,53 +1072,73 @@
       h += row('Queued', e ? `${esc(DL_CMD[e.cmd] || e.cmd)}, sequence ${esc(e.seq)}${e.hex ? ` <code>${esc(e.hex.toUpperCase())}</code>` : ''}: ${esc(DL_STATE[e.status] || e.status)}${e.note ? `<br><span class="lx-sub2">${esc(e.note)}</span>` : ''}` : 'nothing');
       if (e) h += row('Times', `queued ${esc(dlTime(e.queuedAt))}${e.sentAt ? ` · sent ${esc(dlTime(e.sentAt))}` : ''}`);
       if (last) h += row('Last command', `${esc(DL_CMD[last.cmd] || last.cmd)}, sequence ${esc(last.seq)}: ${esc(DL_STATE[last.status] || last.status)}${last.ackInfo ? ` (${esc(last.ackInfo)})` : ''}${last.ackAt ? ` at ${esc(dlTime(last.ackAt))}` : ''}${['delivered', 'failed'].includes(last.status) ? `<br>${esc(dlTagVerdict(last))}` : ''}`);
-      h += row('Last D slot', req ? `${esc(dlTime(req.time))} SAST, Sigfox sequence ${esc(req.sigfoxSeq ?? '–')}${req.ack ? '' : ' (did not ask)'}` : 'none seen by the server yet');
+      h += row('Last frame heard', req ? `${esc(dlTime(req.time))} SAST, Sigfox sequence ${esc(req.sigfoxSeq ?? '–')}: ${req.ack ? 'asked for a downlink (D slot)' : 'did not ask'}` : 'none yet');
     }
     $('dl-status').innerHTML = h;
     const hist = dlQ ? dlQ.history : [];
-    $('dl-history').innerHTML = hist.length ? '<thead><tr><th>Command</th><th class="lx-num">Seq</th><th>Hex</th><th>Result</th><th>When</th></tr></thead><tbody>' + hist.map(x => `<tr><td>${esc(DL_CMD[x.cmd] || x.cmd)}</td><td class="lx-num">${esc(x.seq)}</td><td><code>${esc(String(x.hex || '').toUpperCase())}</code></td><td>${esc(x.status)}${x.ackInfo ? ` · ${esc(x.ackInfo)}` : ''}</td><td>${esc(dlTime(x.ackAt || x.sentAt || x.queuedAt))}</td></tr>`).join('') + '</tbody>' : '';
+    $('dl-history').innerHTML = hist.length ? '<thead><tr><th>Command</th><th class="lx-num">Seq</th><th>Change</th><th>Result</th><th>When</th></tr></thead><tbody>' + hist.map(x => `<tr><td>${esc(DL_CMD[x.cmd] || x.cmd)}</td><td class="lx-num">${esc(x.seq)}</td><td>${esc(x.note || String(x.hex || '').toUpperCase())}</td><td>${esc(x.status)}${x.ackInfo ? ` · ${esc(x.ackInfo)}` : ''}</td><td>${esc(dlTime(x.ackAt || x.sentAt || x.queuedAt))}</td></tr>`).join('') + '</tbody>' : '';
     $('dl-cancel').hidden = !(dlQ && dlQ.entry && dlQ.entry.status === 'pending');
     $('dl-keystate').textContent = dlKey ? (dlQ ? '' : 'The downlink server did not accept this page\'s key: run scripts/downlink-key.mjs again.')
       : dlKeyState === 'missing' ? 'Queuing is not set up on this site yet (scripts/downlink-key.mjs).'
       : dlKeyState === 'loading' ? '' : 'The downlink key could not be opened: the site password may have changed (run scripts/downlink-key.mjs again).';
     if (dlQ && !dlSeqTouched) $('dl-seq').value = dlQ.nextSeq;
-    dlForm();
+    const pending = e && (e.status === 'pending' || e.status === 'sent');
+    $('dl-badge').hidden = !pending; $('dl-badge').textContent = pending ? (e.status === 'pending' ? '1 queued' : 'sent') : '';
+    dlFillSettings(); dlConfigInfo(); dlForm();
   }
   async function dlLoad() {
     if (!TAG) return;
     await dlOpenKey();
     try { dlS = await (await fetch(`${DL_URL}/status/${TAG}`, { cache: 'no-store' })).json(); } catch (e) { dlS = null; }
     if (dlKey) {
-      try { dlQ = await dlFetch('GET'); }
-      catch (e) { dlQ = null; }
+      try { dlQ = await dlFetch('queue', 'GET'); } catch (e) { dlQ = null; }
+      try { const c = await dlFetch('config', 'GET'); dlCfg = c && c.text ? c : null; dlCfgParsed = dlCfg ? dlParseConfig(dlCfg.text) : null; } catch (e) { /* keep the last */ }
     }
     dlRender();
   }
   function dlSetup() {
     const opt = (v, t) => `<option value="${esc(v)}">${esc(t)}</option>`;
-    $('dl-setting').innerHTML = DL_SET.map((st, i) => opt(i, st.label)).join('');
+    $('dl-group').innerHTML = DL_GROUPS.map(([g, n]) => opt(String(g), n)).join('');
     const hours = Array.from({ length: 24 }, (_, h) => opt(h, String(h).padStart(2, '0') + ':00')).join('');
     $('dl-first').innerHTML = hours; $('dl-last').innerHTML = hours; $('dl-last').value = '23';
     document.querySelectorAll('.dl-q').forEach((q, i) => { q.innerHTML = Object.entries(DL_FRAMES).map(([k, v]) => opt(k, v)).join(''); q.value = 'PAPH'[i]; });
+    dlFillSettings();
+    const dlg = $('dl-dialog');
+    $('dl-open').addEventListener('click', () => { dlg.showModal(); dlLoad(); });
+    $('dl-close').addEventListener('click', () => dlg.close());
+    dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+    document.querySelectorAll('.lx-dl-kinds button').forEach(b => b.addEventListener('click', () => { dlKind = b.dataset.kind; dlForm(); }));
+    $('dl-group').addEventListener('change', () => { dlFillSettings(); $('dl-value').value = ''; dlForm(); });
+    $('dl-setting').addEventListener('change', () => { $('dl-value').value = ''; dlForm(); });
     $('dl-form').addEventListener('input', e => { if (e.target.id === 'dl-seq') dlSeqTouched = true; dlForm(); });
     $('dl-form').addEventListener('change', dlForm);
     $('dl-form').addEventListener('submit', e => e.preventDefault());
+    const msg = (t, cls) => { $('dl-msg').textContent = t; $('dl-msg').className = 'lx-dl-msg' + (cls ? ' ' + cls : ''); };
     $('dl-queue').addEventListener('click', async () => {
       const [hex] = dlMake(); if (!hex) return;
-      const kind = $('dl-kind').value, st = DL_SET[+$('dl-setting').value];
-      const note = kind === 'setting' ? `${st.sec === null ? `${$('dl-level').selectedOptions[0].text}: ` : `[${st.sec}] `}${st.key} = ${$('dl-value').value.trim()}` : kind === 'schedule' ? `hours ${$('dl-first').value}-${$('dl-last').value}: ${[...document.querySelectorAll('.dl-q')].map(q => q.value).join('')}` : `recovery ${$('dl-hours').value.trim()} h`;
-      $('dl-queue').disabled = true; $('dl-msg').className = 'lx-dl-msg'; $('dl-msg').textContent = 'Queuing…';
-      try { const r = await dlFetch('PUT', { hex, note }); $('dl-msg').textContent = `Queued: sequence ${r.seq}, waiting for the next D slot.`; $('dl-msg').className = 'lx-dl-msg ok'; dlSeqTouched = false; }
-      catch (e) { $('dl-msg').textContent = 'Not queued: ' + e.message; $('dl-msg').className = 'lx-dl-msg bad'; }
+      const st = dlSetting();
+      const note = dlKind === 'setting' ? `${st.sec === null ? `level ${$('dl-level').selectedOptions[0].text.replace(/^\d+\.\s*/, '')}` : `[${st.sec}]`} ${st.key} = ${$('dl-value').value.trim()}`
+        : dlKind === 'schedule' ? `hours ${$('dl-first').value}-${$('dl-last').value}: ${[...document.querySelectorAll('.dl-q')].map(q => q.value).join('')}` : `recovery ${$('dl-hours').value.trim()} h`;
+      $('dl-queue').disabled = true; msg('Queuing…');
+      try { const r = await dlFetch('queue', 'PUT', { hex, note }); msg(`Queued: sequence ${r.seq}, waiting for the next D slot.`, 'ok'); dlSeqTouched = false; }
+      catch (e) { msg('Not queued: ' + e.message, 'bad'); }
       dlLoad();
     });
     $('dl-cancel').addEventListener('click', async () => {
-      try { await dlFetch('DELETE'); $('dl-msg').textContent = 'Cancelled.'; $('dl-msg').className = 'lx-dl-msg ok'; }
-      catch (e) { $('dl-msg').textContent = 'Not cancelled: ' + e.message; $('dl-msg').className = 'lx-dl-msg bad'; }
+      try { await dlFetch('queue', 'DELETE'); msg('Cancelled.', 'ok'); } catch (e) { msg('Not cancelled: ' + e.message, 'bad'); }
       dlLoad();
     });
-    if (!$('dl-seq').value) $('dl-seq').value = '1';
-    dlForm(); dlLoad(); setInterval(dlLoad, 60 * 1000);
+    $('dl-config-file').addEventListener('change', async ev => {
+      const f = ev.target.files && ev.target.files[0]; ev.target.value = '';
+      if (!f) return;
+      if (f.size > 4096) { $('dl-config').textContent = 'That file is over 4096 bytes, more than the tag takes.'; return; }
+      const text = await f.text();
+      if (!/^\s*version\s*=/m.test(text)) { $('dl-config').textContent = `${f.name} has no "version =" line: is it a CONFIG.TXT?`; return; }
+      try { await dlFetch('config', 'PUT', { text, source: `uploaded on the dashboard from ${f.name}` }); }
+      catch (e) { $('dl-config').textContent = 'Not saved: ' + e.message; return; }
+      dlLoad();
+    });
+    dlLoad(); setInterval(dlLoad, 60 * 1000);
   }
 
   function render() {
