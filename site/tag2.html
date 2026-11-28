@@ -66,11 +66,11 @@
 #dash-root .lx-sec { scroll-margin-top: 12px; }
 #dash-root .lx-dl-form { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; margin-top: var(--cds-gap-sm); }
 #dash-root .lx-dl-form label { display: flex; flex-direction: column; gap: 4px; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); min-width: 0; }
-#dash-root .lx-dl-form select, #dash-root .lx-dl-form input, #dash-root .lx-dl-key input { font: inherit; font-size: var(--cds-font-size-body); color: var(--color-fg); background: var(--color-bg); border: 1px solid var(--color-border-line); border-radius: 6px; padding: 6px 8px; max-width: 100%; }
+#dash-root .lx-dl-form select, #dash-root .lx-dl-form input { font: inherit; font-size: var(--cds-font-size-body); color: var(--color-fg); background: var(--color-bg); border: 1px solid var(--color-border-line); border-radius: 6px; padding: 6px 8px; max-width: 100%; }
 #dash-root .lx-dl-hex { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.25rem; letter-spacing: 0.08em; margin: var(--cds-gap-sm) 0 4px; overflow-wrap: anywhere; }
 #dash-root .lx-dl-why { color: var(--color-bad); font-size: var(--cds-font-size-caption); min-height: 1.2em; }
 #dash-root .lx-dl-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: var(--cds-gap-sm); }
-#dash-root .lx-dl-actions button, #dash-root .lx-dl-key button { font: inherit; padding: 7px 14px; border-radius: 6px; border: 1px solid var(--color-border-line); background: var(--color-panel); color: var(--color-fg); cursor: pointer; }
+#dash-root .lx-dl-actions button { font: inherit; padding: 7px 14px; border-radius: 6px; border: 1px solid var(--color-border-line); background: var(--color-panel); color: var(--color-fg); cursor: pointer; }
 #dash-root .lx-dl-actions button.lx-primary { background: var(--color-fg); color: var(--color-bg); border-color: var(--color-fg); font-weight: 600; }
 #dash-root .lx-dl-actions button:disabled { opacity: 0.45; cursor: not-allowed; }
 #dash-root .lx-dl-key { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin-top: var(--cds-gap-sm); }
@@ -259,7 +259,7 @@
     <div class="lx-card"><h3>Queue</h3><p class="lx-note">What the server holds for this tag and what happened to the last command. Sending and delivery come from the server and Sigfox; a refusal by the tag shows as error 44 in its next health frame.</p>
       <dl class="lx-facts" id="dl-status"><div><dt>Server</dt><dd>Loading…</dd></div></dl>
       <div class="lx-tbl-wrap" style="max-height:12rem;margin-top:10px"><table class="lx-tbl" id="dl-history"></table></div></div>
-    <div class="lx-card"><h3>New command</h3><p class="lx-note">The same commands as the app's Make a downlink page. A queued command waits for the next D slot; queuing another replaces it.</p>
+    <div class="lx-card"><h3>New command</h3><p class="lx-note">The same commands as the app's Make a downlink page. Anyone who has unlocked this page can queue one. It waits for the next D slot; queuing another replaces it.</p>
       <form class="lx-dl-form" id="dl-form" autocomplete="off">
         <label>Command<select id="dl-kind"><option value="setting">Change a setting</option><option value="schedule">Frame schedule</option><option value="recovery">Recovery mode</option></select></label>
         <label data-k="setting">Setting<select id="dl-setting"></select></label>
@@ -273,7 +273,7 @@
       </form>
       <div class="lx-dl-hex" id="dl-hex">–</div><div class="lx-dl-why" id="dl-why"></div>
       <div class="lx-dl-actions"><button type="button" class="lx-primary" id="dl-queue" disabled>Queue for this tag</button><button type="button" id="dl-cancel" hidden>Cancel the queued command</button><span class="lx-dl-msg" id="dl-msg" role="status"></span></div>
-      <div class="lx-dl-key"><span>Downlink key</span><input id="dl-key" type="password" size="22" autocomplete="off" aria-label="Downlink key"><label><input type="checkbox" id="dl-remember"> remember on this browser</label><span id="dl-keystate"></span></div></div>
+      <div class="lx-dl-key" id="dl-keystate"></div></div>
   </div>
 
   <h2 class="lx-sec" id="sec-frames">Frames</h2>
@@ -917,8 +917,15 @@
     if (!/^\d+$/.test(h) || +h > 720) return [null, 'Recovery is 0-720 hours (0 ends it).'];
     return [hex2([3, +h >> 8, +h & 255, 0, 0, 0, 0, seq]), null];
   }
-  let dlKey = '', dlQ = null, dlS = null, dlSeqTouched = false;
-  try { dlKey = localStorage.getItem('custos-dl-key') || ''; } catch (e) {}
+  // The server's dashboard key comes with the site, encrypted with the site password (downlink-key.enc.json,
+  // scripts/downlink-key.mjs), so anyone who has unlocked the page can queue.
+  let dlStarted = false;
+  let dlKey = '', dlKeyState = 'loading', dlQ = null, dlS = null, dlSeqTouched = false;
+  async function dlOpenKey() {
+    if (dlKey) return;
+    try { const p = await CustosLock.open(await CustosLock.fetchBundle('downlink-key.enc.json')); dlKey = (p && p.key) || ''; dlKeyState = dlKey ? 'ok' : 'locked'; }
+    catch (e) { dlKeyState = e.status === 404 ? 'missing' : 'error'; }
+  }
   const dlTime = t => t ? sast(t).slice(5) : '–';
   function dlForm() {
     const kind = $('dl-kind').value, st = DL_SET[+$('dl-setting').value];
@@ -927,7 +934,7 @@
     const [hex, why] = dlMake();
     $('dl-hex').textContent = hex || '–'; $('dl-why').textContent = why || '';
     $('dl-queue').disabled = !hex || !dlKey;
-    $('dl-queue').title = dlKey ? '' : 'Enter the downlink key below first';
+    $('dl-queue').title = dlKey ? '' : 'This page has no downlink key yet';
   }
   async function dlFetch(method, body) {
     const r = await fetch(`${DL_URL}/queue/${TAG}`, { method, headers: { authorization: 'Bearer ' + dlKey, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
@@ -958,16 +965,19 @@
     const hist = dlQ ? dlQ.history : [];
     $('dl-history').innerHTML = hist.length ? '<thead><tr><th>Command</th><th class="lx-num">Seq</th><th>Hex</th><th>Result</th><th>When</th></tr></thead><tbody>' + hist.map(x => `<tr><td>${esc(DL_CMD[x.cmd] || x.cmd)}</td><td class="lx-num">${esc(x.seq)}</td><td><code>${esc(String(x.hex || '').toUpperCase())}</code></td><td>${esc(x.status)}${x.ackInfo ? ` · ${esc(x.ackInfo)}` : ''}</td><td>${esc(dlTime(x.ackAt || x.sentAt || x.queuedAt))}</td></tr>`).join('') + '</tbody>' : '';
     $('dl-cancel').hidden = !(dlQ && dlQ.entry && dlQ.entry.status === 'pending');
-    $('dl-keystate').textContent = !dlKey ? 'needed to queue; the status above needs none' : dlQ ? 'accepted' : '';
+    $('dl-keystate').textContent = dlKey ? (dlQ ? '' : 'The downlink server did not accept this page\'s key: run scripts/downlink-key.mjs again.')
+      : dlKeyState === 'missing' ? 'Queuing is not set up on this site yet (scripts/downlink-key.mjs).'
+      : dlKeyState === 'loading' ? '' : 'The downlink key could not be opened: the site password may have changed (run scripts/downlink-key.mjs again).';
     if (dlQ && !dlSeqTouched) $('dl-seq').value = dlQ.nextSeq;
     dlForm();
   }
   async function dlLoad() {
     if (!TAG) return;
+    await dlOpenKey();
     try { dlS = await (await fetch(`${DL_URL}/status/${TAG}`, { cache: 'no-store' })).json(); } catch (e) { dlS = null; }
     if (dlKey) {
       try { dlQ = await dlFetch('GET'); }
-      catch (e) { dlQ = null; if (e.status === 401) { $('dl-msg').textContent = 'The downlink key was not accepted.'; $('dl-msg').className = 'lx-dl-msg bad'; } }
+      catch (e) { dlQ = null; }
     }
     dlRender();
   }
@@ -977,16 +987,9 @@
     const hours = Array.from({ length: 24 }, (_, h) => opt(h, String(h).padStart(2, '0') + ':00')).join('');
     $('dl-first').innerHTML = hours; $('dl-last').innerHTML = hours; $('dl-last').value = '23';
     document.querySelectorAll('.dl-q').forEach((q, i) => { q.innerHTML = Object.entries(DL_FRAMES).map(([k, v]) => opt(k, v)).join(''); q.value = 'PAPH'[i]; });
-    $('dl-key').value = dlKey; $('dl-remember').checked = !!dlKey;
     $('dl-form').addEventListener('input', e => { if (e.target.id === 'dl-seq') dlSeqTouched = true; dlForm(); });
     $('dl-form').addEventListener('change', dlForm);
     $('dl-form').addEventListener('submit', e => e.preventDefault());
-    $('dl-key').addEventListener('change', () => {
-      dlKey = $('dl-key').value.trim();
-      try { if ($('dl-remember').checked && dlKey) localStorage.setItem('custos-dl-key', dlKey); else localStorage.removeItem('custos-dl-key'); } catch (e) {}
-      $('dl-msg').textContent = ''; dlLoad();
-    });
-    $('dl-remember').addEventListener('change', () => { try { if ($('dl-remember').checked && dlKey) localStorage.setItem('custos-dl-key', dlKey); else localStorage.removeItem('custos-dl-key'); } catch (e) {} });
     $('dl-queue').addEventListener('click', async () => {
       const [hex] = dlMake(); if (!hex) return;
       const kind = $('dl-kind').value, st = DL_SET[+$('dl-setting').value];
@@ -1016,6 +1019,7 @@
     $('name').textContent = meta.name; document.title = meta.name;
     $('take').textContent = `Custos V12 tag, Sigfox ${meta.device}. Every frame reaches this page a few minutes after the Sigfox backend receives it. Times are SAST.`;
     ui.hide(); render();
+    if (!dlStarted) { dlStarted = true; dlSetup(); }
   }
   async function load() {
     try { lastBundle = await CustosLock.fetchBundle(`data/tag-${TAG}.enc.json`); }
@@ -1032,7 +1036,6 @@
   let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (meta) render(); }, 200); });
   ui = CustosLock.mount({ content: document.querySelector('#dash-root .lx'), getBundle: async () => { if (!lastBundle) await load(); return lastBundle; }, onOpen: apply });
   if (!TAG) { ui.show('No tag chosen. Open this page from the list of tags.'); return; }
-  dlSetup();
   setInterval(load, REFRESH_MS);
   setInterval(status, 30 * 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
