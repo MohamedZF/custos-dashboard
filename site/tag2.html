@@ -171,7 +171,7 @@
     <div class="lx-card"><h3>Temperature</h3><p class="lx-note">The nRF chip's temperature from each health frame, in whole degrees (0 means 0 °C or colder).</p>
       <div class="lx-chart" id="ch-temp"></div></div>
   </div>
-  <div class="lx-card"><h3>Self-tests and events</h3><p class="lx-note">Self-tests from the newest health or position frame. Events are what the tag logged in the hour before each health frame.</p>
+  <div class="lx-card"><h3>Self-tests and events</h3><p class="lx-note">Self-tests from the newest health, position or start-up frame. The clock is synced when the tag's newest health, activity or start-up frame carries its time (set by a GPS fix; blank until then). Events are what the tag logged in the hour before each health frame.</p>
     <div class="lx-tests" id="tests"></div>
     <div class="lx-tbl-wrap" style="margin-top:14px;max-height:16rem"><table class="lx-tbl" id="events"></table></div></div>
 
@@ -269,6 +269,16 @@
   const missPerHour = f => { const su = [...all].reverse().find(s => s.type === 'start-up' && s.d && s.time <= f.time); return !!su && su.d.firmware >= 6; };
   const missN = f => f.d.gps_misses === 15 ? '15+' : String(f.d.gps_misses);
   const missTxt = f => `${missN(f)} missed ${missPerHour(f) ? 'in the last hour' : 'in a row'}`;
+  // Clock: the tag puts its own time in health, activity and start-up frames only once its clock is
+  // set (from a GPS fix); without it the time is blank. The newest such frame says whether it is synced.
+  const clockOf = f => f.type === 'health' ? f.d.cycle_end : f.type === 'acc' ? f.d.hour_end : f.type === 'start-up' ? f.d.sent : undefined;
+  function clockState() {
+    const C = all.filter(f => f.d && clockOf(f) !== undefined), c = C[C.length - 1];
+    if (!c) return null;
+    const ok = clockOf(c) !== null;
+    let i = C.length - 1; while (i > 0 && (clockOf(C[i - 1]) !== null) === ok) i--;
+    return { ok, f: c, since: C[i].time, first: i === 0 };
+  }
   // Last SD write, from the health frames' whole days since it (a restart also counts as one): it fell
   // between the last frame that still said 1 day or more and the first that says 0 again.
   function sdWrite() {
@@ -366,7 +376,7 @@
   function renderKpis(F) {
     const last = all[all.length - 1];
     const lastOf = (...types) => [...all].reverse().find(f => f.d && types.includes(f.type));
-    const h = lastOf('health'), p = lastOf('position', 'start-up'), tstF = lastOf('health', 'position');
+    const h = lastOf('health'), p = lastOf('position', 'start-up'), tstF = lastOf('health', 'position', 'start-up');
     const fix = [...all].reverse().find(f => f.d && (f.type === 'position' || f.type === 'start-up') && f.d.position && (f.d.fix === 'FIX' || f.d.fix === 'FIX_POOR'));
     const mortF = lastOf('health', 'position');
     const dl = delivery(F);
@@ -404,7 +414,7 @@
     const mort = mortF ? mortF.d.mortality : null;
     k.push(kpi('Mortality check', mort ? esc(mort[0].toUpperCase() + mort.slice(1)) : '–', '', mortF ? `from the ${esc(TYPE[mortF.type].toLowerCase())} frame at ${esc(sast(mortF.time).slice(11))}` : '',
       !mort ? '' : mort === 'confirmed' ? 'bad' : mort === 'suspected' ? 'warn' : 'ok', 'suspected = so-so, confirmed = sad'));
-    if (tstF) { const bad = Object.entries(tstF.d.tests).filter(([, v]) => !v).map(([n]) => n); k.push(kpi('Self-tests', bad.length ? `${6 - bad.length} of 6` : 'All 6', '', bad.length ? `failed: ${esc(bad.join(', '))}` : 'passed', bad.length ? 'bad' : 'ok', 'sad if any self-test failed')); }
+    if (tstF) { const cs = clockState(), bad = Object.entries(tstF.d.tests).filter(([, v]) => !v).map(([n]) => n); if (cs && !cs.ok) bad.push('clock not synced'); const n = cs ? 7 : 6; k.push(kpi('Self-tests', bad.length ? `${n - bad.length} of ${n}` : `All ${n}`, '', bad.length ? `failed: ${esc(bad.join(', '))}` : cs ? `passed · clock synced${cs.first ? '' : ` since ${esc(sast(cs.since).slice(11))}`}` : 'passed', bad.length ? 'bad' : 'ok', 'sad if any self-test failed or the clock is not set (no GPS fix since start-up)')); }
     const dpct = dl.sent ? dl.got / dl.sent : null;
     k.push(kpi('Delivery', dl.sent ? esc(Math.round(dl.got / dl.sent * 1000) / 10) : '–', dl.sent ? '%' : '', `${esc(dl.got)} of ${esc(dl.sent)} frames in this period`,
       dpct === null ? '' : dpct >= 0.9 ? 'ok' : dpct >= 0.75 ? 'warn' : 'bad', 'happy from 90% of frames received, sad under 75%'));
@@ -431,8 +441,8 @@
       refs: [{ v: PW.vmax - PW.offset, label: `full charge (${(PW.vmax / 1000).toFixed(2)} V at the cap)` }] });
     timeChart($('ch-temp'), [{ name: 'Chip temperature', color: 'var(--s5)', line: true, points: H.map(f => ({ t: f.time, v: f.d.temp_c })) }],
       { empty: 'No health frames in this period.', minPad: 2, tipfmt: v => v + ' °C', label: 'Temperature over time' });
-    const tstF = [...all].reverse().find(f => f.d && (f.type === 'health' || f.type === 'position'));
-    $('tests').innerHTML = tstF ? Object.entries(tstF.d.tests).map(([n, ok]) => `<span class="lx-test ${ok ? 'ok' : 'bad'}">${ok ? '✓' : '✗'} ${esc(n)}</span>`).join('') + `<span class="lx-sub" style="align-self:center;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)">from ${esc(sast(tstF.time))}</span>` : '<span class="lx-empty" style="min-height:0">No health or position frame yet.</span>';
+    const tstF = [...all].reverse().find(f => f.d && (f.type === 'health' || f.type === 'position' || f.type === 'start-up')), cs = clockState();
+    $('tests').innerHTML = tstF ? Object.entries(tstF.d.tests).map(([n, ok]) => `<span class="lx-test ${ok ? 'ok' : 'bad'}">${ok ? '✓' : '✗'} ${esc(n)}</span>`).join('') + (cs ? `<span class="lx-test ${cs.ok ? 'ok' : 'bad'}" title="from the ${esc(TYPE[cs.f.type].toLowerCase())} frame at ${esc(sast(cs.f.time))}">${cs.ok ? '✓ clock synced' : '✗ clock not synced'}${cs.first ? '' : ` since ${esc(sast(cs.since).slice(11))}`}</span>` : '') + `<span class="lx-sub" style="align-self:center;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)">from ${esc(sast(tstF.time))}</span>` : '<span class="lx-empty" style="min-height:0">No health or position frame yet.</span>';
     const ev = [...H].reverse();
     $('events').innerHTML = ev.length ? '<thead><tr><th>Health frame</th><th class="lx-num">Events</th><th>Last event</th><th class="lx-num">GPS misses</th><th class="lx-num">Restarts</th><th>SD</th></tr></thead><tbody>' + ev.map(f => `<tr><td>${esc(sast(f.time))}</td><td class="lx-num">${esc(f.d.errors === 15 ? '15+' : f.d.errors)}</td><td>${f.d.errors ? `${esc(f.d.last_error)} · ${esc(EV[f.d.last_error] || 'unknown code')}` : '–'}</td><td class="lx-num">${esc(missN(f))}${missPerHour(f) ? '' : ' in a row'}</td><td class="lx-num">${esc(f.d.restarts)}</td><td>${esc(f.d.last_sd)}${f.d.sd_free_pct !== null ? `, ${esc(f.d.sd_free_pct)}% free` : ''}</td></tr>`).join('') + '</tbody>' : '<tbody><tr><td>No health frames in this period.</td></tr></tbody>';
   }
