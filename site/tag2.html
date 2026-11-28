@@ -80,6 +80,17 @@
 #dash-root .lx-dl-current #dl-current { font-variant-numeric: tabular-nums; padding: 6px 0; font-weight: 600; }
 #dash-root .lx-dl-cap { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
 #dash-root .lx-dl-file { font-size: var(--cds-font-size-caption); padding: 6px 12px; border: 1px solid var(--color-border-line); border-radius: 6px; cursor: pointer; color: var(--color-fg); }
+#dash-root a.lx-dl-open { text-decoration: none; }
+#dash-root .lx-dl-open[aria-pressed=true] { background: var(--color-fg); color: var(--color-bg); border-color: var(--color-fg); font-weight: 600; }
+#dash-root .lx-info { display: none; }
+#dash-root .lx.is-info > #info-view { display: block !important; }
+#dash-root .lx.is-info > *:not(.lx-head):not(#info-view):not(footer), #dash-root .lx.is-info .lx-range, #dash-root .lx.is-info .lx-jump { display: none !important; }
+#dash-root .lx-info .lx-back { display: inline-block; margin: var(--cds-gap-md) 0 0; }
+#dash-root .lx-info-facts { grid-template-columns: 1fr; gap: 8px; margin: 0; }
+#dash-root .lx-info-tbl td:first-child { width: 55%; color: var(--color-fg-muted); }
+#dash-root .lx-info-tbl td { vertical-align: top; }
+#dash-root #info-levels td, #dash-root #info-levels th { white-space: nowrap; }
+#dash-root #info-levels td.lx-inherited { color: var(--color-fg-muted); opacity: 0.6; }
 #dash-root .lx-dl-form { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; margin-top: var(--cds-gap-sm); }
 #dash-root .lx-dl-form label { display: flex; flex-direction: column; gap: 4px; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); min-width: 0; }
 #dash-root .lx-dl-form select, #dash-root .lx-dl-form input { font: inherit; font-size: var(--cds-font-size-body); color: var(--color-fg); background: var(--color-bg); border: 1px solid var(--color-border-line); border-radius: 6px; padding: 6px 8px; max-width: 100%; }
@@ -156,6 +167,7 @@
         <button type="button" data-range="24h" aria-pressed="true">24 hours</button><button type="button" data-range="7d" aria-pressed="false">7 days</button><button type="button" data-range="30d" aria-pressed="false">30 days</button>
       </div>
       <button type="button" class="lx-dl-open" id="dl-open" aria-haspopup="dialog">Downlinks<span class="lx-dl-badge" id="dl-badge" hidden></span></button>
+      <a class="lx-dl-open" id="info-open" href="#info" aria-pressed="false">Settings &amp; info</a>
     </div>
     <dialog class="lx-dl-dialog" id="dl-dialog" aria-labelledby="dl-title">
       <div class="lx-dl-dhead"><h2 id="dl-title">Downlinks</h2><button type="button" class="lx-dl-x" id="dl-close" aria-label="Close">✕</button></div>
@@ -189,6 +201,22 @@
     </dialog>
     <nav class="lx-jump" aria-label="Sections"><a href="#sec-health">Power and health</a><a href="#sec-activity">Activity</a><a href="#sec-behaviour">Behaviour</a><a href="#sec-gps">GPS</a><a href="#sec-link">Sigfox link</a><a href="#sec-frames">Frames</a></nav>
   </header>
+  <section class="lx-info" id="info-view" aria-labelledby="info-title">
+    <a class="lx-back" href="#">← Back to the dashboard</a>
+    <h2 class="lx-sec" id="info-title">Settings &amp; info</h2>
+    <p class="lx-sec-note">The tag's state from its newest frames, and every setting it runs with: the tag's CONFIG.TXT as the downlink server has it, with setting changes sent by downlink since then shown in bold. Change a setting from the Downlinks button.</p>
+    <div class="lx-grid">
+      <div class="lx-card"><h3>Tag</h3><dl class="lx-facts lx-info-facts" id="info-tag"></dl></div>
+      <div class="lx-card"><h3>Power and state</h3><dl class="lx-facts lx-info-facts" id="info-power"></dl></div>
+      <div class="lx-card"><h3>SD card, GPS and Sigfox</h3><dl class="lx-facts lx-info-facts" id="info-sd"></dl></div>
+      <div class="lx-card"><h3>Downlinks</h3><dl class="lx-facts lx-info-facts" id="info-dl"></dl></div>
+    </div>
+    <h2 class="lx-sec">Settings</h2>
+    <p class="lx-sec-note" id="info-cfg-src"></p>
+    <div class="lx-grid" id="info-settings"></div>
+    <div class="lx-card" style="margin-top:var(--cds-gap-md)"><h3>Power levels</h3><p class="lx-note">Highest first; the tag uses the first level whose lower limit the supply (PMIC reading) is at or above. A level starts as a copy of the one above, so faded values come from the level above.</p>
+      <div class="lx-tbl-wrap"><table class="lx-tbl" id="info-levels"></table></div></div>
+  </section>
 
   <p class="lx-card lx-range-empty" id="range-empty" hidden>No frames in this period.</p>
 
@@ -1084,7 +1112,7 @@
     if (dlQ && !dlSeqTouched) $('dl-seq').value = dlQ.nextSeq;
     const pending = e && (e.status === 'pending' || e.status === 'sent');
     $('dl-badge').hidden = !pending; $('dl-badge').textContent = pending ? (e.status === 'pending' ? '1 queued' : 'sent') : '';
-    dlFillSettings(); dlConfigInfo(); dlForm();
+    dlFillSettings(); dlConfigInfo(); dlForm(); renderInfo();
   }
   async function dlLoad() {
     if (!TAG) return;
@@ -1141,18 +1169,97 @@
     dlLoad(); setInterval(dlLoad, 60 * 1000);
   }
 
+  // ---------- Settings & info: a page view (#info) of the tag's state and every setting ----------
+  // Settings come from the tag's CONFIG.TXT on the downlink server (dlCfg), with setting downlinks that
+  // reached the tag since then applied (dlChangedSince); state comes from the newest frames.
+  const INFO_SECTIONS = [['general', 'General'], ['gps', 'GPS'], ['acc', 'Accelerometer'], ['sd', 'SD card'], ['bluetooth', 'Bluetooth'], ['mortality', 'Mortality']];
+  const INFO_LABELS = { 'gps.hdop': 'Fix accepted at HDOP (up to X from Y s on)', 'gps.systems': 'Satellite systems', 'acc.hz': 'Rate' };
+  const INFO_LEVEL_KEYS = [['min_mv', 'From (PMIC)', 'mV'], ['gps', 'GPS', ''], ['acc', 'Accelerometer', ''], ['sd', 'SD write', ''], ['sigfox', 'Sigfox frames', ''], ['ble', 'Bluetooth', '']];
+  const infoOn = () => location.hash === '#info';
+  function infoShow() {
+    const on = infoOn();
+    document.querySelector('#dash-root .lx').classList.toggle('is-info', on);
+    $('info-open').setAttribute('aria-pressed', String(on));
+    if (on) { renderInfo(); window.scrollTo(0, 0); if (dlStarted) dlLoad(); }
+  }
+  function renderInfo() {
+    if (!infoOn() || !meta) return;
+    const row = (k, v) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`;
+    const lastOf = (...types) => [...all].reverse().find(f => f.d && types.includes(f.type));
+    const h = lastOf('health'), su = lastOf('start-up'), last = all[all.length - 1], cs = clockState(), sw = sdWrite();
+    const tstF = lastOf('health', 'position', 'start-up');
+    // The tag
+    let t = row('Name', esc(meta.name)) + row('Sigfox ID', esc(meta.device));
+    t += row('Firmware', su ? `0.${esc(su.d.firmware)} <span class="lx-sub2">(minor version from the ${esc(sast(su.time))} start-up frame)</span>` : 'no start-up frame yet');
+    t += row('Last start-up', su ? `${esc(sast(su.time))}: ${esc(su.d.reason)}<br><span class="lx-sub2">GPS at start-up: ${esc(FIXTXT[su.d.fix] || su.d.fix)}${su.d.fix === 'FIX' || su.d.fix === 'FIX_POOR' ? ` after ${esc(su.d.ttf_s)} s` : ''}</span>` : '–');
+    t += row('Clock', cs ? (cs.ok ? `synced${cs.first ? '' : ` since ${esc(sast(cs.since).slice(11))}`}` : '<span class="lx-warn">not synced</span> (no GPS fix since the start-up)') : '–');
+    t += row('Self-tests', tstF ? Object.entries(tstF.d.tests).map(([n, ok]) => `${ok ? '✓' : '✗'} ${esc(n)}`).join(' · ') : '–');
+    // Power and state
+    let p = h ? row('Supply', `${esc(vfmt(h.d.supply_mv))} V <span class="lx-sub2">(PMIC; lowest that hour ${esc(vfmt(h.d.supply_min_mv))} V)</span>`) + row('Power level', `${esc(h.d.level)} · ${esc(LEVELS[h.d.level] || '?')}`)
+      + row('Chip temperature', `${esc(h.d.temp_c)} °C`) + row('Mortality', esc(h.d.mortality)) + row('Restarts in the last hour', esc(h.d.restarts))
+      + row('Events in the last hour', `${esc(h.d.errors)}${h.d.errors ? ` · last ${esc(h.d.last_error)}: ${esc(EV[h.d.last_error] || 'unknown')}` : ''}`)
+      + row('From health frame', esc(sast(h.time))) : row('Health', 'no health frame yet');
+    // SD, GPS, Sigfox
+    const fix = [...all].reverse().find(f => f.d && (f.type === 'position' || f.type === 'start-up') && f.d.position && (f.d.fix === 'FIX' || f.d.fix === 'FIX_POOR'));
+    let s = h ? row('Last SD write', `${esc(sw && sw.to ? `about ${ago(sw.to)}` : h.d.days_since_sd ? `over ${h.d.days_since_sd} day${h.d.days_since_sd === 1 ? '' : 's'} ago` : 'within the last day')} · ${esc(h.d.last_sd)}`)
+      + row('SD card free', h.d.sd_free_pct === null ? 'not known' : `${esc(h.d.sd_free_pct)}%`) + row('Data waiting in flash', `${esc(h.d.days_waiting)} day${h.d.days_waiting === 1 ? '' : 's'}`) : '';
+    s += row('Last GPS fix', fix ? `${esc(ago(fix.time))} · ${esc(fix.d.position[0].toFixed(5))}, ${esc(fix.d.position[1].toFixed(5))}` : 'none yet');
+    if (h) s += row('GPS misses', esc(missTxt(h)));
+    s += row('Last frame', last ? `${esc(ago(last.time))} · ${esc(TYPE[last.type] || last.type)} · seq ${esc(last.seq)}${last.rssi !== null ? ` · ${esc(Math.round(last.rssi))} dBm` : ''}` : '–');
+    // Downlinks
+    const dSlots = dlCfgParsed ? Object.entries(dlCfgParsed.sec.frames || {}).flatMap(([hh, q]) => [...String(q)].map((c, i) => c.toUpperCase() === 'D' ? `${hh.slice(1)}:${String(i * 15).padStart(2, '0')}` : null).filter(Boolean)) : null;
+    const e = dlQ ? dlQ.entry : dlS && dlS.current, req = (dlQ || dlS || {}).lastRequest;
+    let d = row('D slots (UTC)', dSlots === null ? 'not known (no settings file on the server)' : dSlots.length ? esc(dSlots.join(', ')) : 'none: the tag cannot take downlinks');
+    d += row('Queued', e ? `${esc(DL_CMD[e.cmd] || e.cmd)}, sequence ${esc(e.seq)}: ${esc(DL_STATE[e.status] || e.status)}` : 'nothing');
+    d += row('Last frame the server heard', req ? `${esc(dlTime(req.time))} SAST: ${req.ack ? 'asked for a downlink' : 'did not ask'}` : '–');
+    $('info-tag').innerHTML = t; $('info-power').innerHTML = p; $('info-sd').innerHTML = s; $('info-dl').innerHTML = d;
+    // Settings
+    if (!dlCfg || !dlCfgParsed) {
+      $('info-settings').innerHTML = `<p class="lx-note">${dlKey ? 'The downlink server has no copy of this tag\'s settings yet. The app sends it when it reads the tag\'s settings over Bluetooth, or add a CONFIG.TXT in the Downlinks panel.' : 'Loading…'}</p>`;
+      $('info-cfg-src').textContent = ''; return;
+    }
+    dlConfigInfo(); $('info-cfg-src').textContent = $('dl-config').textContent;
+    const setBy = (secKey, key, level) => { const st = DL_SET.find(x => x.sec === secKey && x.key === key); return st ? dlChangedSince(st, level) : null; };
+    const cell = (v, ch, unit) => ch ? `<b>${esc(ch.text)}${esc(unit)}</b> <span class="lx-sub2">downlink ${esc(ch.x.seq)}, was ${esc(v ?? '–')}</span>` : v === undefined || v === null ? '<span class="lx-sub2">not set (built-in default)</span>' : `${esc(v)}${esc(unit)}`;
+    let html = '';
+    for (const [sec, name] of INFO_SECTIONS) {
+      const keys = Object.keys(dlCfgParsed.sec[sec] || {});
+      DL_SET.filter(x => x.sec === sec && !keys.includes(x.key)).forEach(x => keys.push(x.key));
+      if (!keys.length) continue;
+      html += `<div class="lx-card"><h3>${esc(name)}</h3><table class="lx-tbl lx-info-tbl"><tbody>` + keys.map(k => {
+        const st = DL_SET.find(x => x.sec === sec && x.key === k), v = (dlCfgParsed.sec[sec] || {})[k];
+        return `<tr><td>${esc(INFO_LABELS[sec + '.' + k] || (st ? st.label : k))}<br><span class="lx-sub2"><code>${esc(k)}</code></span></td><td>${cell(v, setBy(sec, k, 0), st && st.unit && v !== undefined ? ' ' + st.unit : '')}</td></tr>`;
+      }).join('') + '</tbody></table></div>';
+    }
+    // Frame schedule: hours set in [frames], the rest PAPH
+    const fr = dlCfgParsed.sec.frames || {}, hrs = Object.keys(fr).sort();
+    html += `<div class="lx-card"><h3>Sigfox frames (UTC)</h3><p class="lx-note">One letter per quarter hour: P position, A activity, H health, D health that asks for a downlink, - none. Hours not listed send PAPH.</p><table class="lx-tbl lx-info-tbl"><tbody>${hrs.length ? hrs.map(k => `<tr><td>${esc(k.slice(1))}:00</td><td><code>${esc(fr[k])}</code></td></tr>`).join('') : '<tr><td>All hours</td><td><code>PAPH</code></td></tr>'}${hrs.length ? '<tr><td>Other hours</td><td><code>PAPH</code></td></tr>' : ''}</tbody></table></div>`;
+    $('info-settings').innerHTML = html;
+    // Power levels side by side; a value a level takes from the level above is faded
+    const names = dlLevelNames();
+    let lv = `<thead><tr><th></th>${names.map((n, i) => `<th>${i + 1}. ${esc(n)}</th>`).join('')}</tr></thead><tbody>`;
+    for (const [key, label, unit] of INFO_LEVEL_KEYS) {
+      lv += `<tr><td>${esc(label)}</td>` + names.map((n, i) => {
+        const own = (dlCfgParsed.sec['level ' + n] || {})[key], v = own ?? dlFileValue(DL_SET.find(x => x.sec === null && x.key === key), i), ch = setBy(null, key, i);
+        return `<td${own === undefined && !ch ? ' class="lx-inherited"' : ''}>${cell(v, ch, unit && v !== null && v !== undefined ? ' ' + unit : '')}</td>`;
+      }).join('') + '</tr>';
+    }
+    $('info-levels').innerHTML = lv + '</tbody>';
+  }
+
   function render() {
     const F = inRange();
     document.querySelectorAll('[data-range]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.range === range)));
     $('range-empty').hidden = F.length > 0;
-    renderKpis(F); renderPower(); renderHealth(F); renderActivity(F); renderBehaviour(F); renderGps(F); renderLink(F); renderLog(F); status(); if (dlQ || dlS) dlRender();
+    renderKpis(F); renderPower(); renderHealth(F); renderActivity(F); renderBehaviour(F); renderGps(F); renderLink(F); renderLog(F); status(); if (dlQ || dlS) dlRender(); renderInfo();
   }
   function apply(payload, bundle) {
     meta = payload.meta; lastIv = bundle.iv; all = prepare(payload.frames || []);
     $('name').textContent = meta.name; document.title = meta.name;
     $('take').textContent = `Custos V12 tag, Sigfox ${meta.device}. Every frame reaches this page a few minutes after the Sigfox backend receives it. Times are SAST.`;
     ui.hide(); render();
-    if (!dlStarted) { dlStarted = true; dlSetup(); }
+    if (!dlStarted) { dlStarted = true; dlSetup(); window.addEventListener('hashchange', infoShow); }
+    infoShow();
   }
   async function load() {
     try { lastBundle = await CustosLock.fetchBundle(`data/tag-${TAG}.enc.json`); }
