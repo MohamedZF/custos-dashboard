@@ -155,6 +155,7 @@
     <details class="lx-how"><summary>How this is worked out</summary>
       <ul>
         <li><b>Charge left</b> = capacitance × (supply now − the voltage where each level ends). The range uses the rated 400 F (low end) and the ~725 F measured on the bench between 3.67 and 3.62 V (high end); only that range has been measured.</li>
+        <li><b>Full charge</b> is 3.80 V at the supercap (the PMIC then reads about 3.75 V): the gauge stops there, and "from a full charge" starts there.</li>
         <li><b>Supply</b> is the newest health frame's PMIC reading (10 mV steps). The pads sit about 50 mV higher, and the current figures in the report are at the pads.</li>
         <li><b>Current per level</b>, from the report: sleep 0.111 mA above 3.37 V at the pads, rising from 0.65 to 1.5 mA between 3.37 and 3.0 V (the XIAO regulator U1); Sigfox 190 mC a frame; GPS 16.5 mA while searching; accelerometer 23 mC and Bluetooth 4 mC a cycle; Sigfox and GPS cost up to 15% more at 3.0 V. Survival and hold hibernate at 1.7 µA, waking every 15 min (12.6 mC), plus a 333 mC frame every 6 h in survival.</li>
         <li><b>GPS use</b> follows what the tag is doing now: searches an hour (one an hour once it backs off after 3 misses), and the mean search length from its recent position frames (the time to fix, 45 s for no satellites, 120 s for a timeout). With fixes, the 35 s ephemeris refresh every 2 h is added.</li>
@@ -314,6 +315,10 @@
     const xf = RANGES[range] <= 24 ? d3.utcFormat('%H:%M') : d3.utcFormat('%d %b');
     svg.append('g').selectAll('text').data(xt).join('text').attr('class', 'lx-tick').attr('x', d => x(d)).attr('y', H - 6).attr('text-anchor', 'middle').text(d => xf(new Date(+d + 2 * 3600e3)));
     svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', H - m.b).attr('y2', H - m.b).attr('stroke', 'var(--cds-chart-axis)');
+    (opt.refs || []).filter(r => r.v >= y.domain()[0] && r.v <= y.domain()[1]).forEach(r => {
+      svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(r.v)).attr('y2', y(r.v)).attr('stroke', 'var(--color-fg-muted)').attr('stroke-dasharray', '4 3');
+      svg.append('text').attr('class', 'lx-tick').attr('x', W - m.r).attr('y', y(r.v) - 4).attr('text-anchor', 'end').text(r.label);
+    });
     series.forEach(s => {
       const P = s.points.map(p => ({ ...p, X: x(new Date(p.t * 1000)), Y: y(p.v) }));
       if (s.bars) {
@@ -422,7 +427,8 @@
       { name: 'Lowest that hour', color: 'var(--s2)', r: 2.5, points: H.map(f => ({ t: f.time, v: f.d.supply_min_mv })) },
       { name: 'Position / start-up', color: 'var(--s4)', r: 2.5, points: P.map(f => ({ t: f.time, v: f.d.battery_mv })) },
       { name: 'Health', color: 'var(--s1)', line: true, points: H.map(f => ({ t: f.time, v: f.d.supply_mv })) },
-    ], { empty: 'No health or position frames in this period.', minPad: 20, yfmt: v => (v / 1000).toFixed(2), tipfmt: v => vfmt(v) + ' V', label: 'Supply voltage over time' });
+    ], { empty: 'No health or position frames in this period.', minPad: 20, yfmt: v => (v / 1000).toFixed(2), tipfmt: v => vfmt(v) + ' V', label: 'Supply voltage over time',
+      refs: [{ v: PW.vmax - PW.offset, label: `full charge (${(PW.vmax / 1000).toFixed(2)} V at the cap)` }] });
     timeChart($('ch-temp'), [{ name: 'Chip temperature', color: 'var(--s5)', line: true, points: H.map(f => ({ t: f.time, v: f.d.temp_c })) }],
       { empty: 'No health frames in this period.', minPad: 2, tipfmt: v => v + ' °C', label: 'Temperature over time' });
     const tstF = [...all].reverse().find(f => f.d && (f.type === 'health' || f.type === 'position'));
@@ -434,6 +440,7 @@
   // Figures from "Custos V12 power testing report" (26 Nov 2026) and the functional spec's default levels.
   const PW = {
     offset: 50,                                  // pads are ~30-70 mV above the PMIC reading
+    vmax: 3800,                                  // the supercap is charged to 3.80 V at most (PMIC reads ~3750)
     caps: [400, 725],                            // rated, and measured at 3.67-3.62 V
     levels: [                                    // default CONFIG.TXT, PMIC mV
       { name: 'full', from: 3400, runs: 'GPS, accelerometer, daily SD write, 4 frames an hour, Bluetooth every cycle' },
@@ -500,14 +507,15 @@
     // gauge
     const box = $('pw-gauge'); box.innerHTML = '';
     const W = Math.max(280, box.clientWidth || 400), H = 74, m = { l: 6, r: 6 };
-    const x = d3.scaleLinear([2650, 3950], [m.l, W - m.r]).clamp(true);
+    const x = d3.scaleLinear([2650, PW.vmax], [m.l, W - m.r]).clamp(true);
     const svg = d3.select(box).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', 'Supply voltage against the power levels');
-    const segs = [[2650, 2750, 'hold', 'var(--color-bad)'], [2750, 2800, 'surv.', 'var(--s5)'], [2800, 3000, 'reduced', 'var(--s3)'], [3000, 3400, 'no_sd', 'var(--s1)'], [3400, 3950, 'full', 'var(--s4)']];
+    const segs = [[2650, 2750, 'hold', 'var(--color-bad)'], [2750, 2800, 'surv.', 'var(--s5)'], [2800, 3000, 'reduced', 'var(--s3)'], [3000, 3400, 'no_sd', 'var(--s1)'], [3400, PW.vmax, 'full', 'var(--s4)']];
     segs.forEach(([a, b, n, c], i) => {
       svg.append('rect').attr('x', x(a)).attr('width', x(b) - x(a) - 1).attr('y', 22).attr('height', 14).attr('fill', c).attr('fill-opacity', PW.levels[lv].name.startsWith(n.replace('.', '')) ? 0.9 : 0.35).attr('rx', 2);
       if (x(b) - x(a) > 34) svg.append('text').attr('class', 'lx-tick').attr('x', (x(a) + x(b)) / 2).attr('y', 14).attr('text-anchor', 'middle').text(n);
       if (i) svg.append('text').attr('class', 'lx-tick').attr('x', x(a)).attr('y', 52).attr('text-anchor', 'middle').text((a / 1000).toFixed(a % 100 ? 2 : 1));
     });
+    svg.append('text').attr('class', 'lx-tick').attr('x', x(PW.vmax)).attr('y', 52).attr('text-anchor', 'end').text(`${(PW.vmax / 1000).toFixed(2)} max`);
     const reg = 3370 - PW.offset;
     svg.append('line').attr('x1', x(reg)).attr('x2', x(reg)).attr('y1', 18).attr('y2', 40).attr('stroke', 'var(--color-fg)').attr('stroke-dasharray', '2 2');
     svg.append('text').attr('class', 'lx-tick').attr('x', x(reg) - 3).attr('y', 68).attr('text-anchor', 'end').text('regulator band below');
@@ -520,11 +528,13 @@
     const lo = ttlHours(src.mv, PW.caps[0], gps), hi = ttlHours(src.mv, PW.caps[1], gps);
     const out = { perHour: 4, searchS: 10, ephS: 17.5 };
     const oLo = ttlHours(src.mv, PW.caps[0], out), oHi = ttlHours(src.mv, PW.caps[1], out);
+    const fullMv = PW.vmax - PW.offset, fLo = ttlHours(fullMv, PW.caps[0], gps), fHi = ttlHours(fullMv, PW.caps[1], gps);
     const row = (label, k) => lo[k] === undefined ? '' : `<span>${label}</span><span>${fmtRange(lo[k], hi[k])} <span class="lx-sub2">· ${dateAt(lo[k])}–${dateAt(hi[k])}</span></span>`;
     if (lv >= 2) { $('pw-ttl').textContent = 'GPS off'; $('pw-ttl-sub').textContent = 'Below 3.00 V the tag no longer searches for fixes.'; }
     else { $('pw-ttl').textContent = fmtRange(lo[1], hi[1]); $('pw-ttl').className = 'lx-ttl-big' + (lo[1] < 48 ? ' lx-bad' : lo[1] < 120 ? ' lx-warn' : ''); $('pw-ttl-sub').textContent = `until 3.00 V, ${dateAt(lo[1])} to ${dateAt(hi[1])} SAST (400 F rated – 725 F measured)`; }
     $('pw-rows').innerHTML = row('Full level ends (3.40 V; SD writes stop)', 0) + row('GPS stops (3.00 V)', 1) + row('Only :15 and :45 frames until (2.80 V)', 2) + row('Last 6-hourly frames until (2.75 V)', 3) +
-      (lv <= 1 ? `<span class="lx-sub2">GPS tracking if it got 10 s outdoor fixes</span><span class="lx-sub2">${fmtRange(oLo[1], oHi[1])}</span>` : '');
+      (lv <= 1 ? `<span class="lx-sub2">GPS tracking if it got 10 s outdoor fixes</span><span class="lx-sub2">${fmtRange(oLo[1], oHi[1])}</span>` : '') +
+      `<span class="lx-sub2">From a full charge (${(PW.vmax / 1000).toFixed(2)} V), GPS would last</span><span class="lx-sub2">${fmtRange(fLo[1], fHi[1])}</span>`;
     const now = drawMcH((src.mv + PW.offset) / 1000, lv, gps) / 3600;
     const gpsPart = lv <= 1 ? (gps.perHour * gps.searchS + gps.ephS) * PW.gpsMa * hotK((src.mv + PW.offset) / 1000) / 3600 : 0;
     $('pw-draw').innerHTML = `Drawing about <b>${now.toFixed(2)} mA</b> now${lv <= 1 ? ` (GPS ${gpsPart.toFixed(2)} mA: ${esc(gps.text)})` : ''}. ${(src.mv + PW.offset) < 3370 ? 'The supply is in the regulator band, where sleep alone draws 0.65–1.5 mA.' : 'Once the pads fall below 3.37 V, sleep current rises from 0.11 to 0.65–1.5 mA.'}`;
