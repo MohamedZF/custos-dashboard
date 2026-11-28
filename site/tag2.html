@@ -388,7 +388,7 @@
   function prepare(frames) {
     return frames.map(f => {
       let d = null;
-      try { if (f.data && f.data.length === 24) d = CustosFrames.decode(CustosFrames.hexToBytes(f.data)); } catch (e) {}
+      try { if (f.data && f.data.length === 24) d = CustosFrames.decode(CustosFrames.hexToBytes(f.data), CustosFrames.layoutFor(TAG, f.time)); } catch (e) {}
       return { ...f, d, type: d ? d.type : 'other' };
     }).sort((a, b) => a.time - b.time);
   }
@@ -465,7 +465,7 @@
   function renderKpis(F) {
     const last = all[all.length - 1];
     const lastOf = (...types) => [...all].reverse().find(f => f.d && types.includes(f.type));
-    const h = lastOf('health'), p = lastOf('position', 'start-up'), tstF = lastOf('health', 'position', 'start-up');
+    const h = lastOf('health'), p = [...all].reverse().find(f => f.d && (f.type === 'position' || f.type === 'start-up') && f.d.battery_mv !== undefined), tstF = [...all].reverse().find(f => f.d && f.d.tests);
     const fix = [...all].reverse().find(f => f.d && (f.type === 'position' || f.type === 'start-up') && f.d.position && (f.d.fix === 'FIX' || f.d.fix === 'FIX_POOR'));
     const mortF = lastOf('health', 'position');
     const dl = delivery(F);
@@ -477,7 +477,7 @@
       !last ? 'bad' : silent > 45 ? 'bad' : silent > 20 ? 'warn' : 'ok', 'a frame is due every 15 min; so-so after 20 min, sad after 45'));
     const supLv = h ? h.d.level : null, supSt = supLv === null ? '' : supLv === 0 ? 'ok' : supLv === 1 ? 'warn' : 'bad';
     if (h) k.push(kpi('Supply', esc(vfmt(h.d.supply_mv)), 'V', `lowest this hour ${esc(vfmt(h.d.supply_min_mv))} V · level ${esc(h.d.level)} (${esc(LEVELS[h.d.level] || '?')})`, supSt, 'happy at the full level, so-so at no_sd, sad at reduced or lower'));
-    else if (p) k.push(kpi('Supply', esc(vfmt(p.d.battery_mv)), 'V', 'about, from a position frame (100 mV steps)', p.d.battery_mv >= 3400 ? 'ok' : p.d.battery_mv >= 3000 ? 'warn' : 'bad', 'from the default level thresholds'));
+    else if (p) k.push(kpi('Supply', esc(vfmt(p.d.battery_mv)), 'V', `about, from a ${esc(TYPE[p.type].toLowerCase())} frame (100 mV steps)`, p.d.battery_mv >= 3400 ? 'ok' : p.d.battery_mv >= 3000 ? 'warn' : 'bad', 'from the default level thresholds'));
     else k.push(kpi('Supply', '–', '', 'No health frame yet'));
     const pmv = h ? h.d.supply_mv : p ? p.d.battery_mv : null;
     if (pmv !== null) {
@@ -521,7 +521,7 @@
     $('kpis').innerHTML = k.join('');
   }
   function renderHealth(F) {
-    const H = F.filter(f => f.type === 'health'), P = F.filter(f => f.d && (f.type === 'position' || f.type === 'start-up'));
+    const H = F.filter(f => f.type === 'health'), P = F.filter(f => f.d && (f.type === 'position' || f.type === 'start-up') && f.d.battery_mv !== undefined);
     timeChart($('ch-supply'), [
       { name: 'Lowest that hour', color: 'var(--s2)', r: 2.5, points: H.map(f => ({ t: f.time, v: f.d.supply_min_mv })) },
       { name: 'Position / start-up', color: 'var(--s4)', r: 2.5, points: P.map(f => ({ t: f.time, v: f.d.battery_mv })) },
@@ -530,7 +530,7 @@
       refs: [{ v: PW.vmax - PW.offset, label: `full charge (${(PW.vmax / 1000).toFixed(2)} V at the cap)` }] });
     timeChart($('ch-temp'), [{ name: 'Chip temperature', color: 'var(--s5)', line: true, points: H.map(f => ({ t: f.time, v: f.d.temp_c })) }],
       { empty: 'No health frames in this period.', minPad: 2, tipfmt: v => v + ' °C', label: 'Temperature over time' });
-    const tstF = [...all].reverse().find(f => f.d && (f.type === 'health' || f.type === 'position' || f.type === 'start-up')), cs = clockState();
+    const tstF = [...all].reverse().find(f => f.d && f.d.tests), cs = clockState();
     $('tests').innerHTML = tstF ? Object.entries(tstF.d.tests).map(([n, ok]) => `<span class="lx-test ${ok ? 'ok' : 'bad'}">${ok ? '✓' : '✗'} ${esc(n)}</span>`).join('') + (cs ? `<span class="lx-test ${cs.ok ? 'ok' : 'bad'}" title="from the ${esc(TYPE[cs.f.type].toLowerCase())} frame at ${esc(sast(cs.f.time))}">${cs.ok ? '✓ clock synced' : '✗ clock not synced'}${cs.first ? '' : ` since ${esc(sast(cs.since).slice(11))}`}</span>` : '') + `<span class="lx-sub" style="align-self:center;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)">from ${esc(sast(tstF.time))}</span>` : '<span class="lx-empty" style="min-height:0">No health or position frame yet.</span>';
     const ev = [...H].reverse();
     $('events').innerHTML = ev.length ? '<thead><tr><th>Health frame</th><th class="lx-num">Events</th><th>Last event</th><th class="lx-num">GPS misses</th><th class="lx-num">Restarts</th><th>SD</th></tr></thead><tbody>' + ev.map(f => `<tr><td>${esc(sast(f.time))}</td><td class="lx-num">${esc(f.d.errors === 15 ? '15+' : f.d.errors)}</td><td>${f.d.errors ? `${esc(f.d.last_error)} · ${esc(EV[f.d.last_error] || 'unknown code')}` : '–'}</td><td class="lx-num">${esc(missN(f))}${missPerHour(f) ? '' : ' in a row'}</td><td class="lx-num">${esc(f.d.restarts)}</td><td>${esc(f.d.last_sd)}${f.d.sd_free_pct !== null ? `, ${esc(f.d.sd_free_pct)}% free` : ''}</td></tr>`).join('') + '</tbody>' : '<tbody><tr><td>No health frames in this period.</td></tr></tbody>';
@@ -596,7 +596,7 @@
 
   function renderPower() {
     const h = [...all].reverse().find(f => f.type === 'health' && f.d);
-    const p = [...all].reverse().find(f => f.d && (f.type === 'position' || f.type === 'start-up'));
+    const p = [...all].reverse().find(f => f.d && (f.type === 'position' || f.type === 'start-up') && f.d.battery_mv !== undefined);
     const src = h && (!p || h.time >= p.time - 3 * 3600) ? { mv: h.d.supply_mv, t: h.time, lv: h.d.level, from: 'health frame' } : p ? { mv: p.d.battery_mv, t: p.time, lv: null, from: `${TYPE[p.type].toLowerCase()} frame, 100 mV steps` } : null;
     if (!src) { $('pw-level').textContent = 'No supply reading yet'; return; }
     const modelLv = levelOf(src.mv), lv = src.lv !== null && PW.levels[src.lv] ? src.lv : modelLv;
@@ -698,6 +698,8 @@
   const hourS = t => new Date(t * 1000 + 2 * 3600e3).getUTCHours();
   // A frame's own UTC time ("MM-DD HH:MM UTC", no year) as Unix seconds; the year comes from when the network got it.
   function decT(f, s) {
+    const full = /^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)/.exec(s || '');
+    if (full) return Date.UTC(+full[1], full[2] - 1, +full[3], +full[4], +full[5]) / 1000;   // layout 2
     const m = /^(\d\d)-(\d\d) (\d\d):(\d\d)/.exec(s || ''); if (!m) return null;
     const y = new Date(f.time * 1000).getUTCFullYear();
     let t = Date.UTC(y, m[1] - 1, +m[2], +m[3], +m[4]) / 1000;
@@ -716,7 +718,7 @@
         turns.push({ h: hourS(end - 1800), v: f.d.turns });
       } else if (f.type === 'health') {
         const end = decT(f, f.d.cycle_end) ?? f.time - 40, s = f.d.still_min_last_hour;
-        still.push({ h: hourS(end - 1800), v: s === 60 ? 60 : s === 0 ? 0 : parseInt(String(s).replace(/\D/g, ''), 10) - 5 });
+        if (s !== undefined) still.push({ h: hourS(end - 1800), v: s === 60 ? 60 : s === 0 ? 0 : parseInt(String(s).replace(/\D/g, ''), 10) - 5 });
       }
       if (f.type === 'position') searches.push({ h: hourS(f.time - 14 * 60), ok: f.d.fix === 'FIX' || f.d.fix === 'FIX_POOR', ttf: f.d.ttf_s });
       if ((f.type === 'position' || f.type === 'start-up') && f.d.position && (f.d.fix === 'FIX' || f.d.fix === 'FIX_POOR')) {
@@ -886,7 +888,7 @@
     $('interp').innerHTML = interpret(B).map(t => `<li>${esc(t)}</li>`).join('');
     const avgBy = (list, h) => { const s = list.filter(x => x.h === h); return { k: h, v: s.length ? Math.round(d3.mean(s, x => x.v) * 10) / 10 : null, n: s.length }; };
     hodBars($('ch-turns-hod'), d3.range(24).map(h => avgBy(B.turns, h)), { empty: 'No activity frames in this period.', tip: d => d.n ? [`${d.v} turns per hour on average`, `${d.n} hour${d.n === 1 ? '' : 's'} reported`] : ['No activity frame for this hour'] });
-    hodBars($('ch-still-hod'), d3.range(24).map(h => avgBy(B.still, h)), { max: 60, yfmt: v => v + ' min', empty: 'No health frames in this period.', tip: d => d.n ? [`still ${d.v} of 60 minutes on average`, `${d.n} health frame${d.n === 1 ? '' : 's'}`] : ['No health frame for this hour'] });
+    hodBars($('ch-still-hod'), d3.range(24).map(h => avgBy(B.still, h)), { max: 60, yfmt: v => v + ' min', empty: 'No still minutes in this period: health frames from firmware 0.7 on no longer carry them.', tip: d => d.n ? [`still ${d.v} of 60 minutes on average`, `${d.n} health frame${d.n === 1 ? '' : 's'}`] : ['No health frame for this hour'] });
     // time windows
     const aT = d3.sum(B.cycles, c => c.a);
     const W = WINS.map(w => {
@@ -914,10 +916,10 @@
   }
   function summary(f) {
     const d = f.d; if (!d) return 'Not a 12-byte Custos frame';
-    if (d.type === 'position') return `${FIXTXT[d.fix]}${d.position ? ` · ${d.position[0].toFixed(5)}, ${d.position[1].toFixed(5)}` : ' · no position yet'}${d.fix === 'FIX' || d.fix === 'FIX_POOR' ? ` · HDOP ${d.hdop}, ${d.ttf_s} s` : ''} · supply ≈${vfmt(d.battery_mv)} V · activity ${d.act_median}/${d.act_max} · ${d.mortality}`;
-    if (d.type === 'acc') return `activity ${d.act_median.map(a => a === null ? '–' : a).join(' ')} · pitch ${d.pitch_min_deg.map((a, i) => a === null ? '–' : `${a}…${d.pitch_max_deg[i]}°`).join(' ')} · ${d.turns} turns`;
+    if (d.type === 'position') return `${FIXTXT[d.fix]}${d.position ? ` · ${d.position[0].toFixed(5)}, ${d.position[1].toFixed(5)}` : ' · no position yet'}${d.fix === 'FIX' || d.fix === 'FIX_POOR' ? ` · HDOP ${d.hdop}, ${d.ttf_s} s` : ''}${d.battery_mv !== undefined ? ` · supply ≈${vfmt(d.battery_mv)} V` : ''} · activity ${d.act_median}/${d.act_max} · ${d.mortality}`;
+    if (d.type === 'acc') return `activity ${d.act_median.map(a => a === null ? '–' : a).join(' ')} · pitch ${d.pitch_min_deg.map((a, i) => a === null ? '–' : `${a}…${d.pitch_max_deg[i]}°`).join(' ')} · ${d.turns}${d.layout === 2 && d.turns === 6 ? '+' : ''} turns`;
     if (d.type === 'health') return `supply ${vfmt(d.supply_mv)} V (low ${vfmt(d.supply_min_mv)}) · level ${d.level} · ${d.temp_c} °C · ${d.errors} event${d.errors === 1 ? '' : 's'}${d.errors ? ` (last ${d.last_error}: ${EV[d.last_error] || 'unknown'})` : ''} · GPS ${missTxt(f)} · ${d.mortality}`;
-    return `${d.reason} · ${FIXTXT[d.fix]}${d.position ? ` · ${d.position[0].toFixed(5)}, ${d.position[1].toFixed(5)}` : ''} · supply ≈${vfmt(d.battery_mv)} V · firmware ${d.firmware}, settings ${d.config}`;
+    return `${d.reason} · ${FIXTXT[d.fix]}${d.position ? ` · ${d.position[0].toFixed(5)}, ${d.position[1].toFixed(5)}` : ''} · supply ≈${vfmt(d.battery_mv)} V · firmware ${d.version || d.firmware}, settings ${d.config}${d.boots !== undefined ? ` · start-up ${d.boots}` : ''}`;
   }
   function renderLog(F) {
     const rows = [...F].reverse().slice(0, 400);
@@ -1187,10 +1189,11 @@
     const row = (k, v) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`;
     const lastOf = (...types) => [...all].reverse().find(f => f.d && types.includes(f.type));
     const h = lastOf('health'), su = lastOf('start-up'), last = all[all.length - 1], cs = clockState(), sw = sdWrite();
-    const tstF = lastOf('health', 'position', 'start-up');
+    const tstF = [...all].reverse().find(f => f.d && f.d.tests);
     // The tag
     let t = row('Name', esc(meta.name)) + row('Sigfox ID', esc(meta.device));
-    t += row('Firmware', su ? `0.${esc(su.d.firmware)} <span class="lx-sub2">(minor version from the ${esc(sast(su.time))} start-up frame)</span>` : 'no start-up frame yet');
+    t += row('Firmware', su ? (su.d.version ? `${esc(su.d.version)} <span class="lx-sub2">(from the ${esc(sast(su.time))} start-up frame)</span>` : `0.${esc(su.d.firmware)} <span class="lx-sub2">(minor version only, older frame layout)</span>`) : 'no start-up frame yet');
+    if (su && su.d.boots !== undefined) t += row('Start-ups', `${esc(su.d.boots)} <span class="lx-sub2">(counted from 0, sent modulo 1024)</span>`);
     t += row('Last start-up', su ? `${esc(sast(su.time))}: ${esc(su.d.reason)}<br><span class="lx-sub2">GPS at start-up: ${esc(FIXTXT[su.d.fix] || su.d.fix)}${su.d.fix === 'FIX' || su.d.fix === 'FIX_POOR' ? ` after ${esc(su.d.ttf_s)} s` : ''}</span>` : '–');
     t += row('Clock', cs ? (cs.ok ? `synced${cs.first ? '' : ` since ${esc(sast(cs.since).slice(11))}`}` : '<span class="lx-warn">not synced</span> (no GPS fix since the start-up)') : '–');
     t += row('Self-tests', tstF ? Object.entries(tstF.d.tests).map(([n, ok]) => `${ok ? '✓' : '✗'} ${esc(n)}`).join(' · ') : '–');

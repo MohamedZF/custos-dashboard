@@ -1,12 +1,21 @@
-// Custos V12 Sigfox frame decoder (12 bytes, MSB first; first 2 bits: 00 position, 01 activity,
-// 10 health, 11 start-up). A line-for-line port of TAG-CODE tools/custos_frames.py, which follows the
-// packing in nRF/gps_monitor/src/frames.c (frames agreed 2026-11-16). Checked against the Python decoder
-// on 5,007 frames. Used by the tag2 page in the browser and by scripts/update.mjs in Node.
+// Custos V12 Sigfox frame decoder (12 bytes, MSB first). A line-for-line port of TAG-CODE
+// tools/custos_frames.py, which follows the packing in nRF/gps_monitor/src/frames.c. Used by the tag2 page
+// in the browser and by scripts/update.mjs in Node.
+// Layout 2 (firmware 0.7 on): a 3-bit type (000 position, 001 activity, 010 health, 011 start-up), times as
+// minutes since 2026-01-01 UTC in 22 bits, positions covering Africa in 22 + 22 bits.
+// Layout 1 (before 0.7, frames agreed 2026-11-16): a 2-bit type, month/day/hour/minute, a South Africa box.
+// The payload does not say which: layoutFor(device, time) does, from LAYOUT2_FROM.
 (function (root, factory) {
   const C = factory();
   if (typeof module === 'object' && module.exports) module.exports = C; else root.CustosFrames = C;
 })(typeof self !== 'undefined' ? self : this, () => {
   const LAT_MIN = -35.5, LAT_SPAN = 14.5, LON_MIN = 16.0, LON_SPAN = 17.5, BOX_MAX = 0xFFFFE;
+  const LAT2_MIN = -35.5, LAT2_SPAN = 73.5, LON2_MIN = -18.0, LON2_SPAN = 70.0, BOX2_MAX = 0x3FFFFE;
+  const EPOCH_MS = Date.UTC(2026, 0, 1), NO_TIME = 0x3FFFFF;
+  // Tags that sent layout-1 frames before their update to 0.7: layout 2 from this time (Unix seconds).
+  // Every other tag sends layout 2.
+  const LAYOUT2_FROM = { '3B4D873': Infinity };
+  const layoutFor = (device, time) => { const t = LAYOUT2_FROM[String(device || '').toUpperCase()]; return t === undefined || time >= t ? 2 : 1; };
   const FIX = ["FIX", "FIX_POOR", "NO_FIX", "NO_SKY"];
   const TESTS = ["GPS", "SD", "acc", "flash", "LSM", "PMIC"];
   const START = ["first power-on", "power loss or brown-out", "watchdog", "firmware update",
@@ -27,6 +36,15 @@
     if (y === 0xFFFFF && x === 0xFFFFF) return null;
     return [r6(LAT_MIN + y / BOX_MAX * LAT_SPAN), r6(LON_MIN + x / BOX_MAX * LON_SPAN)];
   }
+  function pos2(b) {
+    const y = b.take(22), x = b.take(22);
+    if (y === BOX2_MAX + 1 && x === BOX2_MAX + 1) return null;
+    return [r6(LAT2_MIN + y / BOX2_MAX * LAT2_SPAN), r6(LON2_MIN + x / BOX2_MAX * LON2_SPAN)];
+  }
+  function when2(b) {
+    const m = b.take(22);
+    return m === NO_TIME ? null : new Date(EPOCH_MS + m * 60000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+  }
   const p2 = n => String(n).padStart(2, "0");
   function when(b) {
     const mo = b.take(4), d = b.take(5), h = b.take(5), mi = b.take(6);
@@ -40,7 +58,73 @@
     return o;
   }
 
-  function decode(bytes) {
+  // Layout 2, firmware 0.7 on
+  function decode2(bytes) {
+    const b = bits(bytes);
+    const kind = b.take(3);
+    let f;
+    if (kind === 0) {
+      f = { type: "position" };
+      f.fix_time = when2(b);
+      f.position = pos2(b);
+      f.fix = FIX[b.take(2)];
+      f.hdop = b.take(3);
+      f.ttf_s = b.take(7);
+      f.act_median = b.take(3); f.act_max = b.take(3);
+      f.mortality = MORT[b.take(2)];
+      f.still_min_at_least = STILL_MIN[b.take(4)];
+    } else if (kind === 1) {
+      f = { type: "acc", hour_end: when2(b) };
+      const lo = [0, 1, 2, 3].map(() => noneIf(b.take(5), 31, v => v * 6 - 90));
+      const hi = [0, 1, 2, 3].map(() => noneIf(b.take(5), 31, v => v * 6 - 90));
+      const roll = [0, 1, 2, 3].map(() => noneIf(b.take(4), 15, v => v * 24 - (v > 7 ? 360 : 0)));
+      const act = [0, 1, 2, 3].map(() => b.take(3));
+      f.pitch_min_deg = lo; f.pitch_max_deg = hi; f.roll_deg = roll;
+      f.act_median = act.map((a, i) => (lo[i] !== null ? a : null));
+      f.turns = b.take(3);                 // 6 = 6 or more
+    } else if (kind === 2) {
+      f = { type: "health", cycle_end: when2(b) };
+      f.supply_mv = mv8(b.take(8));
+      f.supply_min_mv = mv8(b.take(8));
+      f.level = b.take(3);
+      f.temp_c = b.take(6);
+      f.tests = tests(b.take(6));
+      f.errors = b.take(4);
+      f.last_error = b.take(6);
+      f.days_waiting = b.take(4);
+      f.last_sd = SD[b.take(2)];
+      f.days_since_sd = b.take(5);
+      const free = b.take(7);
+      f.sd_free_pct = free === 127 ? null : free;
+      f.gps_misses = b.take(4);
+      f.restarts = b.take(4);
+      f.visits = b.take(2);
+      f.mortality = MORT[b.take(2)];
+    } else if (kind === 3) {
+      f = { type: "start-up", sent: when2(b) };
+      f.reason = START[b.take(3)];
+      f.tests = tests(b.take(6));
+      f.fix = FIX[b.take(2)];
+      f.ttf_s = b.take(9);
+      f.battery_mv = 2700 + 100 * b.take(4);
+      const major = b.take(4), minor = b.take(6), patch = b.take(6);
+      f.firmware = minor; f.version = `${major}.${minor}.${patch}`;
+      f.config = b.take(6);
+      f.boots = b.take(10);
+    } else {
+      f = { type: "unknown", code: kind };
+    }
+    f.layout = 2;
+    return f;
+  }
+
+  // layout: 2 (firmware 0.7 on) or 1 (before); see layoutFor
+  function decode(bytes, layout = 2) {
+    return layout === 1 ? decode1(bytes) : decode2(bytes);
+  }
+
+  // Layout 1, before firmware 0.7
+  function decode1(bytes) {
     const b = bits(bytes);
     const kind = b.take(2);
     let f;
@@ -96,6 +180,7 @@
       f.firmware = b.take(6);
       f.config = b.take(6);
     }
+    f.layout = 1;
     return f;
   }
 
@@ -104,5 +189,5 @@
     for (let i = 0; i < h.length; i += 2) out.push(parseInt(h.slice(i, i + 2), 16));
     return out;
   }
-  return { decode, hexToBytes, FIX, TESTS };
+  return { decode, decode1, decode2, layoutFor, hexToBytes, FIX, TESTS };
 });

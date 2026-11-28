@@ -238,13 +238,13 @@ for (const tag of await sigfoxTags()) {
   const fr = (store?.frames || []).filter(f => f.time >= cut).sort((a, b) => a.time - b.time);
   if (!fr.length) { console.log(`${tag.name} (${tag.id}): no Sigfox frames in the last ${DAYS} days`); index.push({ id: tag.id, name: tag.name, kind: 'v2', messages: 0 }); continue; }
   const sast = t => new Date(t * 1000 + 2 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
-  const dec = fr.map(f => ({ f, d: f.data && f.data.length === 24 ? CF.decode(CF.hexToBytes(f.data)) : null }));
+  const dec = fr.map(f => ({ f, d: f.data && f.data.length === 24 ? CF.decode(CF.hexToBytes(f.data), CF.layoutFor(tag.id, f.time)) : null }));
   // Delivery from Sigfox sequence numbers (12-bit, wrap at 4096): frames received / frames sent.
   let expected = 1;
   for (let i = 1; i < fr.length; i++) { const g = (fr[i].seq - fr[i - 1].seq + 4096) % 4096; expected += g || 0; }
   const lastOf = type => [...dec].reverse().find(x => x.d && x.d.type === type)?.d;
   const h = lastOf('health'), pos = [...dec].reverse().find(x => x.d && (x.d.type === 'position' || x.d.type === 'start-up'))?.d;
-  const mv = h ? h.supply_mv : pos ? pos.battery_mv : null;
+  const mv = h ? h.supply_mv : pos?.battery_mv ?? null;   // layout-2 position frames carry no supply
   const fixes = dec.filter(x => x.d && (x.d.type === 'position' || x.d.type === 'start-up') && (x.d.fix === 'FIX' || x.d.fix === 'FIX_POOR') && x.d.position).length;
   const first = fr[0], last = fr[fr.length - 1];
   index.push({ id: tag.id, name: tag.name, kind: 'v2', messages: fr.length, first_message_sast: sast(first.time), last_message_sast: sast(last.time),
