@@ -262,6 +262,23 @@
   const $ = id => document.getElementById(id);
   const sast = t => new Date(t * 1000 + 2 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
   const ago = t => { const m = (Date.now() / 1000 - t) / 60; return m < 1 ? 'just now' : m < 60 ? `${Math.round(m)} min ago` : m < 48 * 60 ? `${Math.floor(m / 60)} h ${Math.round(m % 60)} min ago` : `${Math.floor(m / 1440)} days ago`; };
+  // From firmware 0.6 the health frame's GPS miss count is per hour (searches without a fix since the
+  // previous health frame); before that it was the back-off's misses in a row. The newest start-up frame
+  // before a health frame says which firmware sent it.
+  const missPerHour = f => { const su = [...all].reverse().find(s => s.type === 'start-up' && s.d && s.time <= f.time); return !!su && su.d.firmware >= 6; };
+  const missN = f => f.d.gps_misses === 15 ? '15+' : String(f.d.gps_misses);
+  const missTxt = f => `${missN(f)} missed ${missPerHour(f) ? 'in the last hour' : 'in a row'}`;
+  // Last SD write, from the health frames' whole days since it (a restart also counts as one): it fell
+  // between the last frame that still said 1 day or more and the first that says 0 again.
+  function sdWrite() {
+    const H = all.filter(f => f.type === 'health' && f.d), h = H[H.length - 1];
+    if (!h) return null;
+    if (h.d.days_since_sd > 0) return { h };
+    for (let i = H.length - 1; i > 0; i--) {
+      if (H[i - 1].d.days_since_sd > 0) return H[i].time - H[i - 1].time <= 3 * 3600 ? { h, from: H[i - 1].time, to: H[i].time } : { h };
+    }
+    return { h };
+  }
   const median = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
   const vfmt = mv => (mv / 1000).toFixed(mv % 100 ? 2 : 1);
 
@@ -368,7 +385,7 @@
     k.push(kpi('Temperature', h ? esc(h.d.temp_c) : '–', h ? '°C' : '', h ? `chip, at ${esc(sast(h.time))}` : 'No health frame yet',
       !h ? '' : h.d.temp_c > 55 ? 'bad' : h.d.temp_c > 45 || h.d.temp_c === 0 ? 'warn' : 'ok', 'so-so above 45 °C or at 0 °C (0 also means colder), sad above 55 °C'));
     const fixAgeH = fix ? (Date.now() / 1000 - fix.time) / 3600 : null;
-    k.push(kpi('GPS', fix ? esc(ago(fix.time)) : 'No fix yet', '', fix ? `last fix ${esc(fix.d.position[0].toFixed(5))}, ${esc(fix.d.position[1].toFixed(5))}` : h ? `${esc(h.d.gps_misses)} searches missed in a row` : '',
+    k.push(kpi('GPS', fix ? esc(ago(fix.time)) : 'No fix yet', '', fix ? `last fix ${esc(fix.d.position[0].toFixed(5))}, ${esc(fix.d.position[1].toFixed(5))}` : h ? `${esc(missTxt(h))}` : '',
       fixAgeH === null || fixAgeH > 12 ? 'bad' : fixAgeH > 2 ? 'warn' : 'ok', 'age of the newest fix: happy within 2 h, sad after 12 h'));
     // GPS sky: what the newest search heard (the position frame's GPS result)
     const ps = [...all].reverse().find(f => f.d && f.type === 'position');
@@ -376,7 +393,7 @@
       const day = all.filter(f => f.d && f.type === 'position' && f.time >= Date.now() / 1000 - 86400);
       const n = r => day.filter(f => r.includes(f.d.fix)).length;
       const SKY = { FIX: ['Satellites seen', 'ok', 'got a fix'], FIX_POOR: ['Satellites seen', 'ok', 'poor fix'], NO_FIX: ['Weak sky', 'warn', 'satellites heard, but no fix before the time-out'], NO_SKY: ['No satellites', 'bad', 'no satellite heard, search cut short'] }[ps.d.fix];
-      k.push(kpi('GPS sky', esc(SKY[0]), '', `last search ${esc(sast(ps.time).slice(11))}: ${esc(SKY[2])}<br>24 h: ${n(['FIX', 'FIX_POOR'])} fix · ${n(['NO_FIX'])} weak · ${n(['NO_SKY'])} no sky${h ? ` · ${esc(h.d.gps_misses === 15 ? '15+' : h.d.gps_misses)} missed in a row` : ''}`,
+      k.push(kpi('GPS sky', esc(SKY[0]), '', `last search ${esc(sast(ps.time).slice(11))}: ${esc(SKY[2])}<br>24 h: ${n(['FIX', 'FIX_POOR'])} fix · ${n(['NO_FIX'])} weak · ${n(['NO_SKY'])} no sky${h ? ` · ${esc(missTxt(h))}` : ''}`,
         SKY[1], 'from the newest position frame: fix = happy, satellites heard but no fix = so-so, no satellites (no sky) = sad'));
     }
     const mort = mortF ? mortF.d.mortality : null;
@@ -388,6 +405,15 @@
       dpct === null ? '' : dpct >= 0.9 ? 'ok' : dpct >= 0.75 ? 'warn' : 'bad', 'happy from 90% of frames received, sad under 75%'));
     k.push(kpi('Signal', rssi !== null ? esc(Math.round(rssi)) : '–', rssi !== null ? 'dBm' : '', rssi !== null ? `median · SNR ${esc(snr !== null ? snr.toFixed(1) : '–')} dB · ${esc(stations)} base station${stations === 1 ? '' : 's'}` : '',
       rssi === null ? '' : rssi >= -125 ? 'ok' : rssi >= -135 ? 'warn' : 'bad', 'median RSSI: happy from −125 dBm, sad below −135 dBm (frames start to go missing)'));
+    const sw = sdWrite();
+    if (sw) {
+      const d = sw.h.d, res = d.last_sd, wait = d.days_waiting;
+      const big = d.days_since_sd > 0 ? `Over ${d.days_since_sd} day${d.days_since_sd === 1 ? '' : 's'}` : sw.to ? ago(sw.to).replace(' ago', '') : 'Under 1 day';
+      const when = sw.to ? `between ${sast(sw.from).slice(11)} and ${sast(sw.to).slice(11)}` : d.days_since_sd > 0 ? 'no write since' : 'within the last day';
+      k.push(kpi('Last SD write', esc(big), '', `${esc(when)} · ${esc(res)}${d.sd_free_pct !== null ? ` · ${esc(d.sd_free_pct)}% free` : ''}<br>${esc(wait)} day${wait === 1 ? '' : 's'} of data waiting in flash`,
+        res === 'failed' || res === 'no card' || d.days_since_sd >= 3 ? 'bad' : res === 'partial' || d.days_since_sd >= 2 ? 'warn' : 'ok',
+        'the tag writes once a day (10:00 UTC) when the supply is at the full level; so-so at 2 days or a partial write, sad at 3 days, a failed write or no card'));
+    }
     $('kpis').innerHTML = k.join('');
   }
   function renderHealth(F) {
@@ -402,7 +428,7 @@
     const tstF = [...all].reverse().find(f => f.d && (f.type === 'health' || f.type === 'position'));
     $('tests').innerHTML = tstF ? Object.entries(tstF.d.tests).map(([n, ok]) => `<span class="lx-test ${ok ? 'ok' : 'bad'}">${ok ? '✓' : '✗'} ${esc(n)}</span>`).join('') + `<span class="lx-sub" style="align-self:center;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)">from ${esc(sast(tstF.time))}</span>` : '<span class="lx-empty" style="min-height:0">No health or position frame yet.</span>';
     const ev = [...H].reverse();
-    $('events').innerHTML = ev.length ? '<thead><tr><th>Health frame</th><th class="lx-num">Events</th><th>Last event</th><th class="lx-num">GPS misses</th><th class="lx-num">Restarts</th><th>SD</th></tr></thead><tbody>' + ev.map(f => `<tr><td>${esc(sast(f.time))}</td><td class="lx-num">${esc(f.d.errors === 15 ? '15+' : f.d.errors)}</td><td>${f.d.errors ? `${esc(f.d.last_error)} · ${esc(EV[f.d.last_error] || 'unknown code')}` : '–'}</td><td class="lx-num">${esc(f.d.gps_misses)}</td><td class="lx-num">${esc(f.d.restarts)}</td><td>${esc(f.d.last_sd)}${f.d.sd_free_pct !== null ? `, ${esc(f.d.sd_free_pct)}% free` : ''}</td></tr>`).join('') + '</tbody>' : '<tbody><tr><td>No health frames in this period.</td></tr></tbody>';
+    $('events').innerHTML = ev.length ? '<thead><tr><th>Health frame</th><th class="lx-num">Events</th><th>Last event</th><th class="lx-num">GPS misses</th><th class="lx-num">Restarts</th><th>SD</th></tr></thead><tbody>' + ev.map(f => `<tr><td>${esc(sast(f.time))}</td><td class="lx-num">${esc(f.d.errors === 15 ? '15+' : f.d.errors)}</td><td>${f.d.errors ? `${esc(f.d.last_error)} · ${esc(EV[f.d.last_error] || 'unknown code')}` : '–'}</td><td class="lx-num">${esc(missN(f))}${missPerHour(f) ? '' : ' in a row'}</td><td class="lx-num">${esc(f.d.restarts)}</td><td>${esc(f.d.last_sd)}${f.d.sd_free_pct !== null ? `, ${esc(f.d.sd_free_pct)}% free` : ''}</td></tr>`).join('') + '</tbody>' : '<tbody><tr><td>No health frames in this period.</td></tr></tbody>';
   }
   // ---------- power level and time to live (no sun) ----------
   // Figures from "Custos V12 power testing report" (26 Nov 2026) and the functional spec's default levels.
@@ -453,7 +479,7 @@
     const len = f => (f.d.fix === 'FIX' || f.d.fix === 'FIX_POOR') ? Math.max(3, f.d.ttf_s) : f.d.fix === 'NO_SKY' ? 45 : 120;
     const recent = P.slice(-8);
     const searchS = Math.round(d3.mean(recent, len));
-    const backedOff = h && h.d.gps_misses >= 3;
+    const last3 = P.slice(-3), backedOff = h && (missPerHour(h) ? last3.length === 3 && last3.every(f => f.d.fix !== 'FIX' && f.d.fix !== 'FIX_POOR') : h.d.gps_misses >= 3);
     const fixes = recent.filter(f => f.d.fix === 'FIX' || f.d.fix === 'FIX_POOR').length;
     return { perHour: backedOff ? 1 : 4, searchS, ephS: fixes ? 17.5 : 0,
       text: `${backedOff ? 'backed off to 1 search an hour' : '4 searches an hour'}, about ${searchS} s each (${fixes} of the last ${recent.length} got a fix)` };
@@ -781,7 +807,7 @@
     const d = f.d; if (!d) return 'Not a 12-byte Custos frame';
     if (d.type === 'position') return `${FIXTXT[d.fix]}${d.position ? ` · ${d.position[0].toFixed(5)}, ${d.position[1].toFixed(5)}` : ' · no position yet'}${d.fix === 'FIX' || d.fix === 'FIX_POOR' ? ` · HDOP ${d.hdop}, ${d.ttf_s} s` : ''} · supply ≈${vfmt(d.battery_mv)} V · activity ${d.act_median}/${d.act_max} · ${d.mortality}`;
     if (d.type === 'acc') return `activity ${d.act_median.map(a => a === null ? '–' : a).join(' ')} · pitch ${d.pitch_min_deg.map((a, i) => a === null ? '–' : `${a}…${d.pitch_max_deg[i]}°`).join(' ')} · ${d.turns} turns`;
-    if (d.type === 'health') return `supply ${vfmt(d.supply_mv)} V (low ${vfmt(d.supply_min_mv)}) · level ${d.level} · ${d.temp_c} °C · ${d.errors} event${d.errors === 1 ? '' : 's'}${d.errors ? ` (last ${d.last_error}: ${EV[d.last_error] || 'unknown'})` : ''} · GPS misses ${d.gps_misses} · ${d.mortality}`;
+    if (d.type === 'health') return `supply ${vfmt(d.supply_mv)} V (low ${vfmt(d.supply_min_mv)}) · level ${d.level} · ${d.temp_c} °C · ${d.errors} event${d.errors === 1 ? '' : 's'}${d.errors ? ` (last ${d.last_error}: ${EV[d.last_error] || 'unknown'})` : ''} · GPS ${missTxt(f)} · ${d.mortality}`;
     return `${d.reason} · ${FIXTXT[d.fix]}${d.position ? ` · ${d.position[0].toFixed(5)}, ${d.position[1].toFixed(5)}` : ''} · supply ≈${vfmt(d.battery_mv)} V · firmware ${d.firmware}, settings ${d.config}`;
   }
   function renderLog(F) {
