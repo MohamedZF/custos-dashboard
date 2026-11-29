@@ -61,7 +61,10 @@
   // Layout 2, firmware 0.7 on
   function decode2(bytes) {
     const b = bits(bytes);
-    const kind = b.take(3);
+    let kind = b.take(3);
+    // 100, 101, 110: a position, activity or health frame sent again (firmware 0.8 resends)
+    const resent = kind >= 4 && kind <= 6;
+    if (resent) kind -= 4;
     let f;
     if (kind === 0) {
       f = { type: "position" };
@@ -115,6 +118,7 @@
       f = { type: "unknown", code: kind };
     }
     f.layout = 2;
+    if (resent) f.resent = true;
     return f;
   }
 

@@ -177,7 +177,7 @@
         <div class="lx-tbl-wrap" style="max-height:10rem"><table class="lx-tbl" id="dl-history"></table></div>
       </section>
       <section class="lx-dl-block"><h3>New command</h3>
-        <div class="lx-range lx-dl-kinds" role="group" aria-label="Command"><button type="button" data-kind="setting" aria-pressed="true">Change a setting</button><button type="button" data-kind="schedule" aria-pressed="false">Frame schedule</button><button type="button" data-kind="recovery" aria-pressed="false">Recovery mode</button></div>
+        <div class="lx-range lx-dl-kinds" role="group" aria-label="Command"><button type="button" data-kind="setting" aria-pressed="true">Change a setting</button><button type="button" data-kind="schedule" aria-pressed="false">Frame schedule</button><button type="button" data-kind="recovery" aria-pressed="false">Recovery mode</button><button type="button" data-kind="resend" aria-pressed="false">Resend frames</button></div>
         <form class="lx-dl-form" id="dl-form" autocomplete="off">
           <label data-k="setting">Group<select id="dl-group"></select></label>
           <label data-k="setting">Setting<select id="dl-setting"></select></label>
@@ -188,6 +188,8 @@
           <label data-k="schedule">To (UTC)<select id="dl-last"></select></label>
           <label data-k="schedule">:00<select class="dl-q"></select></label><label data-k="schedule">:15<select class="dl-q"></select></label><label data-k="schedule">:30<select class="dl-q"></select></label><label data-k="schedule">:45<select class="dl-q"></select></label>
           <label data-k="recovery">Hours (0 ends it)<input id="dl-hours" size="6" value="24"></label>
+          <label data-k="resend">First Sigfox sequence number<input id="dl-rs-first" size="6" inputmode="numeric"></label>
+          <label data-k="resend">How many (1–37)<input id="dl-rs-n" size="4" inputmode="numeric" value="1"></label>
           <label>Sequence<input id="dl-seq" size="5" inputmode="numeric" value="1"></label>
         </form>
         <div class="lx-dl-hex" id="dl-hex">–</div><div class="lx-dl-why" id="dl-why"></div>
@@ -385,12 +387,35 @@
   let all = [], meta = null, range = '24h', lastIv = null, lastBundle = null, map = null, mapLayer = null, ui = null;
   try { const r = localStorage.getItem('custos-tag2-range'); if (RANGES[r]) range = r; } catch (e) {}
 
+  // Resends (firmware 0.8): a frame sent again has the original's bytes with the type's top bit set.
+  // When the original arrived after all, the resend is dropped (dupSeqs keeps its Sigfox number for
+  // Delivery); otherwise it is placed at the time it was first sent and marked recovered.
+  let dupSeqs = [];
+  const rxTime = f => f.receivedAt ?? f.time;
+  function sentAt(f) {
+    const d = f.d, q = 900;
+    if (f.type === 'acc') { const t = decT(f, d.hour_end); return t === null ? null : t - 20; }
+    if (f.type === 'health') { const t = decT(f, d.cycle_end); return t === null ? null : t - 20; }
+    if (f.type === 'position' && (d.fix === 'FIX' || d.fix === 'FIX_POOR')) { const t = decT(f, d.fix_time); return t === null ? null : Math.ceil((t + 1) / q) * q - 20; }
+    return null;
+  }
   function prepare(frames) {
-    return frames.map(f => {
+    const out = frames.map(f => {
       let d = null;
       try { if (f.data && f.data.length === 24) d = CustosFrames.decode(CustosFrames.hexToBytes(f.data), CustosFrames.layoutFor(TAG, f.time)); } catch (e) {}
       return { ...f, d, type: d ? d.type : 'other' };
-    }).sort((a, b) => a.time - b.time);
+    });
+    const have = new Set(out.filter(f => f.d && !f.d.resent).map(f => f.data.toLowerCase()));
+    const kept = []; dupSeqs = [];
+    for (const f of out) {
+      if (!f.d || !f.d.resent) { kept.push(f); continue; }
+      const orig = (parseInt(f.data.slice(0, 2), 16) & 0x7f).toString(16).padStart(2, '0') + f.data.slice(2).toLowerCase();
+      if (have.has(orig)) { dupSeqs.push({ seq: f.seq, time: f.time }); continue; }
+      have.add(orig);
+      const t = sentAt(f);
+      kept.push({ ...f, recovered: true, receivedAt: f.time, time: t ?? f.time, timeKnown: t !== null });
+    }
+    return kept.sort((a, b) => a.time - b.time);
   }
   const inRange = () => { const from = Date.now() / 1000 - RANGES[range] * 3600; return all.filter(f => f.time >= from); };
 
@@ -452,18 +477,22 @@
     const cls = st === 'bad' ? 'lx-bad' : st === 'warn' ? 'lx-warn' : '';
     return `<div class="lx-kpi${st ? ' st-' + st : ''}">${face(st, why)}<span class="lx-label">${esc(label)}</span><span class="lx-big ${cls}">${big}${unit ? `<span class="lx-unit">${esc(unit)}</span>` : ''}</span><span class="lx-sub">${sub || ''}</span></div>`;
   }
+  // In the order Sigfox received them (resends included, as they are transmissions too)
   function delivery(F) {
-    if (!F.length) return { got: 0, sent: 0, gaps: [] };
+    const from = F.length ? Math.min(...F.map(rxTime)) : 0;
+    const R = [...F.map(f => ({ f, seq: f.seq, t: rxTime(f) })), ...dupSeqs.filter(x => x.time >= from).map(x => ({ f: null, seq: x.seq, t: x.time }))].sort((a, b) => a.t - b.t);
+    const recovered = F.filter(f => f.recovered).length;
+    if (!R.length) return { got: 0, sent: 0, gaps: [], recovered };
     let sent = 1; const gaps = [];
-    for (let i = 1; i < F.length; i++) {
-      const g = (F[i].seq - F[i - 1].seq + 4096) % 4096;
-      if (g > 1) gaps.push({ from: F[i - 1], to: F[i], missing: g - 1 });
+    for (let i = 1; i < R.length; i++) {
+      const g = (R[i].seq - R[i - 1].seq + 4096) % 4096;
+      if (g > 1) gaps.push({ from: R[i - 1].f || { time: R[i - 1].t, seq: R[i - 1].seq }, to: R[i].f || { time: R[i].t, seq: R[i].seq }, missing: g - 1 });
       sent += g || 0;
     }
-    return { got: F.length, sent, gaps };
+    return { got: R.length, sent, gaps, recovered };
   }
   function renderKpis(F) {
-    const last = all[all.length - 1];
+    const last = all.reduce((a, f) => (!a || rxTime(f) > rxTime(a) ? f : a), null);
     const lastOf = (...types) => [...all].reverse().find(f => f.d && types.includes(f.type));
     const h = lastOf('health'), p = [...all].reverse().find(f => f.d && (f.type === 'position' || f.type === 'start-up') && f.d.battery_mv !== undefined), tstF = [...all].reverse().find(f => f.d && f.d.tests);
     const fix = [...all].reverse().find(f => f.d && (f.type === 'position' || f.type === 'start-up') && f.d.position && (f.d.fix === 'FIX' || f.d.fix === 'FIX_POOR'));
@@ -471,9 +500,9 @@
     const dl = delivery(F);
     const rssi = median(F.map(f => f.rssi).filter(v => v !== null)), snr = median(F.map(f => f.snr).filter(v => v !== null));
     const stations = new Set(F.map(f => f.station).filter(Boolean)).size;
-    const silent = last ? (Date.now() / 1000 - last.time) / 60 : 1e9;
+    const silent = last ? (Date.now() / 1000 - rxTime(last)) / 60 : 1e9;
     const k = [];
-    k.push(kpi('Last frame', last ? esc(ago(last.time)) : '–', '', last ? `${esc(sast(last.time))} · ${esc(TYPE[last.type] || 'unknown')} · seq ${esc(last.seq)}` : 'No frames yet',
+    k.push(kpi('Last frame', last ? esc(ago(rxTime(last))) : '–', '', last ? `${esc(sast(rxTime(last)))} · ${esc(TYPE[last.type] || 'unknown')}${last.recovered ? ' (recovered)' : ''} · seq ${esc(last.seq)}` : 'No frames yet',
       !last ? 'bad' : silent > 45 ? 'bad' : silent > 20 ? 'warn' : 'ok', 'a frame is due every 15 min; so-so after 20 min, sad after 45'));
     const supLv = h ? h.d.level : null, supSt = supLv === null ? '' : supLv === 0 ? 'ok' : supLv === 1 ? 'warn' : 'bad';
     if (h) k.push(kpi('Supply', esc(vfmt(h.d.supply_mv)), 'V', `lowest this hour ${esc(vfmt(h.d.supply_min_mv))} V · level ${esc(h.d.level)} (${esc(LEVELS[h.d.level] || '?')})`, supSt, 'happy at the full level, so-so at no_sd, sad at reduced or lower'));
@@ -505,7 +534,7 @@
       !mort ? '' : mort === 'confirmed' ? 'bad' : mort === 'suspected' ? 'warn' : 'ok', 'suspected = so-so, confirmed = sad'));
     if (tstF) { const cs = clockState(), bad = Object.entries(tstF.d.tests).filter(([, v]) => !v).map(([n]) => n); if (cs && !cs.ok) bad.push('clock not synced'); const n = cs ? 7 : 6; k.push(kpi('Self-tests', bad.length ? `${n - bad.length} of ${n}` : `All ${n}`, '', bad.length ? `failed: ${esc(bad.join(', '))}` : cs ? `passed · clock synced${cs.first ? '' : ` since ${esc(sast(cs.since).slice(11))}`}` : 'passed', bad.length ? 'bad' : 'ok', 'sad if any self-test failed or the clock is not set (no GPS fix since start-up)')); }
     const dpct = dl.sent ? dl.got / dl.sent : null;
-    k.push(kpi('Delivery', dl.sent ? esc(Math.round(dl.got / dl.sent * 1000) / 10) : '–', dl.sent ? '%' : '', `${esc(dl.got)} of ${esc(dl.sent)} frames in this period`,
+    k.push(kpi('Delivery', dl.sent ? esc(Math.round(dl.got / dl.sent * 1000) / 10) : '–', dl.sent ? '%' : '', `${esc(dl.got)} of ${esc(dl.sent)} frames in this period${dl.recovered ? `, ${esc(dl.recovered)} recovered` : ''}`,
       dpct === null ? '' : dpct >= 0.9 ? 'ok' : dpct >= 0.75 ? 'warn' : 'bad', 'happy from 90% of frames received, sad under 75%'));
     k.push(kpi('Signal', rssi !== null ? esc(Math.round(rssi)) : '–', rssi !== null ? 'dBm' : '', rssi !== null ? `median · SNR ${esc(snr !== null ? snr.toFixed(1) : '–')} dB · ${esc(stations)} base station${stations === 1 ? '' : 's'}` : '',
       rssi === null ? '' : rssi >= -125 ? 'ok' : rssi >= -135 ? 'warn' : 'bad', 'median RSSI: happy from −125 dBm, sad below −135 dBm (frames start to go missing)'));
@@ -910,12 +939,13 @@
     timeChart($('ch-rssi'), [{ name: 'RSSI', color: 'var(--s6)', points: R.map(f => ({ t: f.time, v: f.rssi })) }], { empty: 'No frames in this period.', minPad: 3, tipfmt: (v, p) => `${Math.round(v)} dBm`, label: 'RSSI per frame' });
     const dl = delivery(F);
     const stations = new Set(F.map(f => f.station).filter(Boolean));
-    $('link-facts').innerHTML = `<div><dt>Frames received</dt><dd>${esc(dl.got)}</dd></div><div><dt>Frames sent</dt><dd>${esc(dl.sent)}</dd></div><div><dt>Missing</dt><dd>${esc(dl.sent - dl.got)}</dd></div><div><dt>Base stations</dt><dd>${esc(stations.size)}</dd></div>`;
+    $('link-facts').innerHTML = `<div><dt>Frames received</dt><dd>${esc(dl.got)}</dd></div><div><dt>Frames sent</dt><dd>${esc(dl.sent)}</dd></div><div><dt>Missing</dt><dd>${esc(dl.sent - dl.got)}</dd></div><div><dt>Recovered</dt><dd>${esc(dl.recovered)}</dd></div><div><dt>Base stations</dt><dd>${esc(stations.size)}</dd></div>`;
     const g = [...dl.gaps].reverse().slice(0, 30);
     $('gaps').innerHTML = g.length ? '<thead><tr><th>Missing between</th><th class="lx-num">Frames</th></tr></thead><tbody>' + g.map(x => `<tr><td>${esc(sast(x.from.time))} → ${esc(sast(x.to.time).slice(11))}</td><td class="lx-num">${esc(x.missing)}</td></tr>`).join('') + '</tbody>' : '<tbody><tr><td>No frames missing in this period.</td></tr></tbody>';
   }
   function summary(f) {
     const d = f.d; if (!d) return 'Not a 12-byte Custos frame';
+    if (f.recovered) return `Recovered (received ${sast(f.receivedAt).slice(5)}${f.timeKnown ? '' : ', first sent time not known'}) · ` + summary({ ...f, recovered: false });
     if (d.type === 'position') return `${FIXTXT[d.fix]}${d.position ? ` · ${d.position[0].toFixed(5)}, ${d.position[1].toFixed(5)}` : ' · no position yet'}${d.fix === 'FIX' || d.fix === 'FIX_POOR' ? ` · HDOP ${d.hdop}, ${d.ttf_s} s` : ''}${d.battery_mv !== undefined ? ` · supply ≈${vfmt(d.battery_mv)} V` : ''} · activity ${d.act_median}/${d.act_max} · ${d.mortality}`;
     if (d.type === 'acc') return `activity ${d.act_median.map(a => a === null ? '–' : a).join(' ')} · pitch ${d.pitch_min_deg.map((a, i) => a === null ? '–' : `${a}…${d.pitch_max_deg[i]}°`).join(' ')} · ${d.turns}${d.layout === 2 && d.turns === 6 ? '+' : ''} turns`;
     if (d.type === 'health') return `supply ${vfmt(d.supply_mv)} V (low ${vfmt(d.supply_min_mv)}) · level ${d.level} · ${d.temp_c} °C · ${d.errors} event${d.errors === 1 ? '' : 's'}${d.errors ? ` (last ${d.last_error}: ${EV[d.last_error] || 'unknown'})` : ''} · GPS ${missTxt(f)} · ${d.mortality}`;
@@ -928,10 +958,10 @@
   }
   function status() {
     if (!meta) return;
-    const el = $('updated'), last = all[all.length - 1];
-    const silentMin = last ? (Date.now() / 1000 - last.time) / 60 : 1e9;
+    const el = $('updated'), last = all.reduce((a, f) => (!a || rxTime(f) > rxTime(a) ? f : a), null);
+    const silentMin = last ? (Date.now() / 1000 - rxTime(last)) / 60 : 1e9;
     el.parentElement.classList.toggle('is-stale', silentMin > 45);
-    el.textContent = last ? `Last frame ${ago(last.time)}${silentMin > 45 ? ' (expected every 15 min)' : ''} · page checks every minute` : 'No frames yet';
+    el.textContent = last ? `Last frame ${ago(rxTime(last))}${silentMin > 45 ? ' (expected every 15 min)' : ''} · page checks every minute` : 'No frames yet';
   }
   // ---------- downlinks (the downlink server, cloud/downlink-worker in TAG-CODE) ----------
   // The encoder is the app's (lib/downlink.dart): keep the ids and byte layout in step with it and the firmware.
@@ -942,7 +972,7 @@
   const DL_SIGFOX = ['all', 'acc_health', 'every_6h', 'off'], DL_BLE = ['every', 'hourly', 'every_6h', 'off'], DL_CODES = '-PAHD';
   const DL_LEVELS = ['full', 'no_sd', 'reduced', 'survival', 'hold'];
   const DL_FRAMES = { P: 'Position', A: 'Activity', H: 'Health', D: 'Downlink', '-': 'None' };
-  const DL_CMD = { nothing: 'Nothing', setting: 'Setting', schedule: 'Frame schedule', recovery: 'Recovery mode' };
+  const DL_CMD = { nothing: 'Nothing', setting: 'Setting', schedule: 'Frame schedule', recovery: 'Recovery mode', resend: 'Resend frames' };
   const DL_STATE = { pending: 'waiting for the next D slot', sent: 'sent by the server, waiting for the delivery report', delivered: 'sent to the tag by the base station', failed: 'not sent by the network', replaced: 'replaced before it was sent', cancelled: 'cancelled' };
   const hex2 = b => b.map(x => x.toString(16).padStart(2, '0')).join('').toUpperCase();
   const dlSetting = () => DL_SET.find(x => x.id === +$('dl-setting').value) || DL_SET[0];
@@ -980,6 +1010,15 @@
       if (a > b) return [null, 'The first hour must not be after the last.'];
       let bits = 0; document.querySelectorAll('.dl-q').forEach((q, i) => { bits |= DL_CODES.indexOf(q.value) << (13 - 3 * i); });
       return [hex2([2, a, b, bits >> 8, bits & 255, 0, 0, seq]), null];
+    }
+    if (dlKind === 'resend') {
+      // 04, the first Sigfox sequence number (12 bits), one bit each for the next 36 (firmware 0.8)
+      const a = $('dl-rs-first').value.trim(), n = $('dl-rs-n').value.trim();
+      if (!/^\d+$/.test(a) || +a > 4095) return [null, a ? 'The first sequence number is 0-4095.' : ''];
+      if (!/^\d+$/.test(n) || +n < 1 || +n > 37) return [null, 'Ask for 1 to 37 frames.'];
+      let hi = 0, lo = 0;   // the 36 bits: 4 in hi, 32 in lo; bit for first + 1 + i at 35 - i
+      for (let i = 0; i < +n - 1; i++) { const bit = 35 - i; if (bit >= 32) hi |= 1 << (bit - 32); else lo = (lo | (1 << bit)) >>> 0; }
+      return [hex2([4, +a >> 4, ((+a & 15) << 4) | hi, lo >>> 24 & 255, lo >>> 16 & 255, lo >>> 8 & 255, lo & 255, seq]), null];
     }
     const h = $('dl-hours').value.trim();
     if (!/^\d+$/.test(h) || +h > 720) return [null, 'Recovery is 0-720 hours (0 ends it).'];
@@ -1102,6 +1141,8 @@
       h += row('Queued', e ? `${esc(DL_CMD[e.cmd] || e.cmd)}, sequence ${esc(e.seq)}${e.hex ? ` <code>${esc(e.hex.toUpperCase())}</code>` : ''}: ${esc(DL_STATE[e.status] || e.status)}${e.note ? `<br><span class="lx-sub2">${esc(e.note)}</span>` : ''}` : 'nothing');
       if (e) h += row('Times', `queued ${esc(dlTime(e.queuedAt))}${e.sentAt ? ` · sent ${esc(dlTime(e.sentAt))}` : ''}`);
       if (last) h += row('Last command', `${esc(DL_CMD[last.cmd] || last.cmd)}, sequence ${esc(last.seq)}: ${esc(DL_STATE[last.status] || last.status)}${last.ackInfo ? ` (${esc(last.ackInfo)})` : ''}${last.ackAt ? ` at ${esc(dlTime(last.ackAt))}` : ''}${['delivered', 'failed'].includes(last.status) ? `<br>${esc(dlTagVerdict(last))}` : ''}`);
+      const miss = dlQ ? dlQ.missing : null, nMiss = dlQ ? (miss || []).length : (dlS && dlS.missing) || 0;
+      h += row('Frames to recover', nMiss ? `${esc(nMiss)} lost frame${nMiss === 1 ? '' : 's'}${miss && miss.length ? ` (Sigfox ${esc(miss.slice(0, 6).join(', '))}${miss.length > 6 ? ' …' : ''})` : ''}: asked for at the next D slot with nothing queued` : 'none: every frame since the server started watching arrived or was asked for again');
       h += row('Last frame heard', req ? `${esc(dlTime(req.time))} SAST, Sigfox sequence ${esc(req.sigfoxSeq ?? '–')}: ${req.ack ? 'asked for a downlink (D slot)' : 'did not ask'}` : 'none yet');
     }
     $('dl-status').innerHTML = h;
@@ -1148,7 +1189,8 @@
       const [hex] = dlMake(); if (!hex) return;
       const st = dlSetting();
       const note = dlKind === 'setting' ? `${st.sec === null ? `level ${$('dl-level').selectedOptions[0].text.replace(/^\d+\.\s*/, '')}` : `[${st.sec}]`} ${st.key} = ${$('dl-value').value.trim()}`
-        : dlKind === 'schedule' ? `hours ${$('dl-first').value}-${$('dl-last').value}: ${[...document.querySelectorAll('.dl-q')].map(q => q.value).join('')}` : `recovery ${$('dl-hours').value.trim()} h`;
+        : dlKind === 'schedule' ? `hours ${$('dl-first').value}-${$('dl-last').value}: ${[...document.querySelectorAll('.dl-q')].map(q => q.value).join('')}`
+        : dlKind === 'resend' ? `resend ${$('dl-rs-n').value.trim()} frames from Sigfox ${$('dl-rs-first').value.trim()}` : `recovery ${$('dl-hours').value.trim()} h`;
       $('dl-queue').disabled = true; msg('Queuing…');
       try { const r = await dlFetch('queue', 'PUT', { hex, note }); msg(`Queued: sequence ${r.seq}, waiting for the next D slot.`, 'ok'); dlSeqTouched = false; }
       catch (e) { msg('Not queued: ' + e.message, 'bad'); }
