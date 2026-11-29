@@ -188,7 +188,7 @@
           <label data-k="schedule">From (UTC)<select id="dl-first"></select></label>
           <label data-k="schedule">To (UTC)<select id="dl-last"></select></label>
           <label data-k="schedule">:00<select class="dl-q"></select></label><label data-k="schedule">:15<select class="dl-q"></select></label><label data-k="schedule">:30<select class="dl-q"></select></label><label data-k="schedule">:45<select class="dl-q"></select></label>
-          <label data-k="recovery">Hours (0 ends it)<input id="dl-hours" size="6" value="24"></label>
+          <label data-k="recovery" title="The schedule stays as it is; lost frames are also resent when the cap is below full (the no_sd level)">Hours: resends below full power too (0 ends it)<input id="dl-hours" size="6" value="24"></label>
           <label data-k="resend">First Sigfox sequence number<input id="dl-rs-first" size="6" inputmode="numeric"></label>
           <label data-k="resend">How many (1–37)<input id="dl-rs-n" size="4" inputmode="numeric" value="1"></label>
           <label>Sequence<input id="dl-seq" size="5" inputmode="numeric" value="1"></label>
@@ -335,6 +335,7 @@
 
   <h2 class="lx-sec" id="sec-frames">Frames</h2>
   <div class="lx-card"><h3>Slots</h3><p class="lx-note">Every 15-minute cycle in this period, newest first, with the frame the tag sent for it. Recovered frames go back into their own slot, from the time decoded from the frame. Times SAST.</p>
+    <p class="lx-note">How lost frames come back: the downlink server sees each gap in the Sigfox sequence numbers and, at the next downlink slot (01, 07, 13 and 19 UTC) with no command of yours queued, asks the tag for up to 11 of them. The tag sends them in its 2 spare frames an hour, after the :00 and :30 frames, at full power (with recovery mode on, also down to 3.0 V); the P-A-P-H schedule never changes. It keeps about the last 3 days of frames (firmware 0.8.4 keeps them through restarts).</p>
     <div class="lx-legend"><label>Show <select id="slot-filter"><option value="all">all slots</option><option value="gaps">only lost and recovered</option></select></label><span id="slot-sum"></span></div>
     <div class="lx-tbl-wrap" style="max-height:28rem"><table class="lx-tbl" id="slots"></table></div>
     <p class="lx-note" id="slot-note"></p></div>
@@ -1018,7 +1019,7 @@
         const name = dreqOf(f) ? 'Health + downlink' : TYPE[f.type] || 'Other';
         return `<span class="lx-chip ty-${esc(f.type)}">${esc(name)}</span> <span class="lx-muted">#${esc(f.seq)}</span>`;
       }).join(' ');
-      const other = cyc.length && cyc[0].type !== { P: 'position', A: 'acc', H: 'health', D: 'health' }[L] ? (cyc[0].type === 'position' ? ' <span class="lx-muted">(recovery mode: a position every cycle)</span>' : '') : '';
+      const other = cyc.length && cyc[0].type !== { P: 'position', A: 'acc', H: 'health', D: 'health' }[L] ? (cyc[0].type === 'position' ? ' <span class="lx-muted">(a position instead: recovery mode before firmware 0.8.3)</span>' : '') : '';
       const det = [...cyc, ...su].map(f => (dreqOf(f) ? dreqText(dreqOf(f)) + ' · ' : '') + summary(f)).join(' | ');
       rows.push(`<tr class="${cls}"><td style="white-space:nowrap">${esc(sast(start))}–${esc(sast(e).slice(11))}</td><td>${esc(SLOT_NAMES[L] || L)}</td><td>${sent || '–'}${other}</td><td class="slot-st">${esc(st)}</td><td>${esc(det || '')}</td></tr>`);
       if (rows.length >= 400) break;
