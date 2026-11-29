@@ -14,7 +14,7 @@
   const EPOCH_MS = Date.UTC(2026, 0, 1), NO_TIME = 0x3FFFFF;
   // Tags that sent layout-1 frames before their update to 0.7: layout 2 from this time (Unix seconds).
   // Every other tag sends layout 2.
-  const LAYOUT2_FROM = { '3B4D873': Infinity };
+  const LAYOUT2_FROM = { '3B4D873': 1795915840 };   // 2026-11-29 01:30:40 UTC, its update to 0.7.0
   const layoutFor = (device, time) => { const t = LAYOUT2_FROM[String(device || '').toUpperCase()]; return t === undefined || time >= t ? 2 : 1; };
   const FIX = ["FIX", "FIX_POOR", "NO_FIX", "NO_SKY"];
   const TESTS = ["GPS", "SD", "acc", "flash", "LSM", "PMIC"];
