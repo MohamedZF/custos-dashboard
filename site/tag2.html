@@ -478,6 +478,9 @@
     return `<div class="lx-kpi${st ? ' st-' + st : ''}">${face(st, why)}<span class="lx-label">${esc(label)}</span><span class="lx-big ${cls}">${big}${unit ? `<span class="lx-unit">${esc(unit)}</span>` : ''}</span><span class="lx-sub">${sub || ''}</span></div>`;
   }
   // In the order Sigfox received them (resends included, as they are transmissions too)
+  // Sequence numbers taken by the module's downlink acknowledgement (from the downlink server):
+  // never a frame, so not counted as lost
+  let ackSeqs = new Set();
   function delivery(F) {
     const from = F.length ? Math.min(...F.map(rxTime)) : 0;
     const R = [...F.map(f => ({ f, seq: f.seq, t: rxTime(f) })), ...dupSeqs.filter(x => x.time >= from).map(x => ({ f: null, seq: x.seq, t: x.time }))].sort((a, b) => a.t - b.t);
@@ -486,8 +489,10 @@
     let sent = 1; const gaps = [];
     for (let i = 1; i < R.length; i++) {
       const g = (R[i].seq - R[i - 1].seq + 4096) % 4096;
-      if (g > 1) gaps.push({ from: R[i - 1].f || { time: R[i - 1].t, seq: R[i - 1].seq }, to: R[i].f || { time: R[i].t, seq: R[i].seq }, missing: g - 1 });
-      sent += g || 0;
+      let acks = 0;
+      for (let k = 1; k < g; k++) if (ackSeqs.has((R[i - 1].seq + k) % 4096)) acks++;
+      if (g - acks > 1) gaps.push({ from: R[i - 1].f || { time: R[i - 1].t, seq: R[i - 1].seq }, to: R[i].f || { time: R[i].t, seq: R[i].seq }, missing: g - 1 - acks });
+      sent += (g || 0) - acks;
     }
     return { got: R.length, sent, gaps, recovered };
   }
@@ -1161,6 +1166,8 @@
     if (!TAG) return;
     await dlOpenKey();
     try { dlS = await (await fetch(`${DL_URL}/status/${TAG}`, { cache: 'no-store' })).json(); } catch (e) { dlS = null; }
+    const acks = new Set(((dlS && dlS.acks) || []).map(Number));
+    if ([...acks].some(x => !ackSeqs.has(x))) { ackSeqs = acks; render(); }
     if (dlKey) {
       try { dlQ = await dlFetch('queue', 'GET'); } catch (e) { dlQ = null; }
       try { const c = await dlFetch('config', 'GET'); dlCfg = c && c.text ? c : null; dlCfgParsed = dlCfg ? dlParseConfig(dlCfg.text) : null; } catch (e) { /* keep the last */ }
