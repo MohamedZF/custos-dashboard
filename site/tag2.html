@@ -481,6 +481,23 @@
   // Sequence numbers taken by the module's downlink acknowledgement (from the downlink server):
   // never a frame, so not counted as lost
   let ackSeqs = new Set();
+  // Downlink requests (D-slot health frames) from the downlink server, by Sigfox sequence number
+  let dlReqs = new Map(), dlReqsKey = '';
+  const DL_CMD_NAMES = { setting: 'setting', recovery: 'recovery', resend: 'resend', schedule: 'schedule' };
+  function dreqOf(f) {
+    if (f.type !== 'health' || f.seq === null || f.seq === undefined) return null;
+    const q = dlReqs.get(Number(f.seq));
+    if (q) return q;
+    // before the server kept the list: a request that got an answer has the acknowledgement after it
+    return ackSeqs.has((Number(f.seq) + 1) % 4096) ? { reply: 'command' } : null;
+  }
+  function dreqText(q) {
+    const res = q.result === 'delivered' ? ', delivered' : q.result === 'failed' ? ', not delivered' : '';
+    if (q.reply === 'none') return 'downlink request: nothing to send';
+    if (q.reply === 'resend') return `downlink request: resend of ${q.n || 'lost'} frame${q.n === 1 ? '' : 's'} sent${res}`;
+    if (q.reply === 'command') return 'downlink request: a command was sent';
+    return `downlink request: ${DL_CMD_NAMES[q.reply] || q.reply} command sent${res}`;
+  }
   function delivery(F) {
     const from = F.length ? Math.min(...F.map(rxTime)) : 0;
     const R = [...F.map(f => ({ f, seq: f.seq, t: rxTime(f) })), ...dupSeqs.filter(x => x.time >= from).map(x => ({ f: null, seq: x.seq, t: x.time }))].sort((a, b) => a.t - b.t);
@@ -567,7 +584,7 @@
     const tstF = [...all].reverse().find(f => f.d && f.d.tests), cs = clockState();
     $('tests').innerHTML = tstF ? Object.entries(tstF.d.tests).map(([n, ok]) => `<span class="lx-test ${ok ? 'ok' : 'bad'}">${ok ? '✓' : '✗'} ${esc(n)}</span>`).join('') + (cs ? `<span class="lx-test ${cs.ok ? 'ok' : 'bad'}" title="from the ${esc(TYPE[cs.f.type].toLowerCase())} frame at ${esc(sast(cs.f.time))}">${cs.ok ? '✓ clock synced' : '✗ clock not synced'}${cs.first ? '' : ` since ${esc(sast(cs.since).slice(11))}`}</span>` : '') + `<span class="lx-sub" style="align-self:center;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)">from ${esc(sast(tstF.time))}</span>` : '<span class="lx-empty" style="min-height:0">No health or position frame yet.</span>';
     const ev = [...H].reverse();
-    $('events').innerHTML = ev.length ? '<thead><tr><th>Health frame</th><th class="lx-num">Events</th><th>Last event</th><th class="lx-num">GPS misses</th><th class="lx-num">Restarts</th><th>SD</th></tr></thead><tbody>' + ev.map(f => `<tr><td>${esc(sast(f.time))}</td><td class="lx-num">${esc(f.d.errors === 15 ? '15+' : f.d.errors)}</td><td>${f.d.errors ? `${esc(f.d.last_error)} · ${esc(EV[f.d.last_error] || 'unknown code')}` : '–'}</td><td class="lx-num">${esc(missN(f))}${missPerHour(f) ? '' : ' in a row'}</td><td class="lx-num">${esc(f.d.restarts)}</td><td>${esc(f.d.last_sd)}${f.d.sd_free_pct !== null ? `, ${esc(f.d.sd_free_pct)}% free` : ''}</td></tr>`).join('') + '</tbody>' : '<tbody><tr><td>No health frames in this period.</td></tr></tbody>';
+    $('events').innerHTML = ev.length ? '<thead><tr><th>Health frame</th><th class="lx-num">Events</th><th>Last event</th><th class="lx-num">GPS misses</th><th class="lx-num">Restarts</th><th>SD</th></tr></thead><tbody>' + ev.map(f => `<tr><td>${esc(sast(f.time))}${dreqOf(f) ? ' <span class="lx-chip ty-health">+ downlink</span>' : ''}</td><td class="lx-num">${esc(f.d.errors === 15 ? '15+' : f.d.errors)}</td><td>${f.d.errors ? `${esc(f.d.last_error)} · ${esc(EV[f.d.last_error] || 'unknown code')}` : '–'}</td><td class="lx-num">${esc(missN(f))}${missPerHour(f) ? '' : ' in a row'}</td><td class="lx-num">${esc(f.d.restarts)}</td><td>${esc(f.d.last_sd)}${f.d.sd_free_pct !== null ? `, ${esc(f.d.sd_free_pct)}% free` : ''}</td></tr>`).join('') + '</tbody>' : '<tbody><tr><td>No health frames in this period.</td></tr></tbody>';
   }
   // ---------- power level and time to live (no sun) ----------
   // Figures from "Custos V12 power testing report" (26 Nov 2026) and the functional spec's default levels.
@@ -959,7 +976,7 @@
   function renderLog(F) {
     const rows = [...F].reverse().slice(0, 400);
     $('log').innerHTML = '<thead><tr><th>Time</th><th class="lx-num">Seq</th><th>Type</th><th>Decoded</th><th class="lx-num">RSSI</th><th>Frame</th></tr></thead><tbody>' +
-      rows.map(f => `<tr><td style="white-space:nowrap">${esc(sast(f.time))}</td><td class="lx-num">${esc(f.seq)}</td><td><span class="lx-chip ty-${esc(f.type)}">${esc(TYPE[f.type] || 'Other')}</span></td><td>${esc(summary(f))}</td><td class="lx-num">${f.rssi === null ? '–' : esc(Math.round(f.rssi))}</td><td class="lx-hex">${esc(f.data || '–')}</td></tr>`).join('') + '</tbody>';
+      rows.map(f => `<tr><td style="white-space:nowrap">${esc(sast(f.time))}</td><td class="lx-num">${esc(f.seq)}</td><td><span class="lx-chip ty-${esc(f.type)}">${esc(dreqOf(f) ? 'Health + downlink' : TYPE[f.type] || 'Other')}</span></td><td>${dreqOf(f) ? `<b>${esc(dreqText(dreqOf(f)))}</b> · ` : ''}${esc(summary(f))}</td><td class="lx-num">${f.rssi === null ? '–' : esc(Math.round(f.rssi))}</td><td class="lx-hex">${esc(f.data || '–')}</td></tr>`).join('') + '</tbody>';
   }
   function status() {
     if (!meta) return;
@@ -1167,7 +1184,14 @@
     await dlOpenKey();
     try { dlS = await (await fetch(`${DL_URL}/status/${TAG}`, { cache: 'no-store' })).json(); } catch (e) { dlS = null; }
     const acks = new Set(((dlS && dlS.acks) || []).map(Number));
-    if ([...acks].some(x => !ackSeqs.has(x))) { ackSeqs = acks; render(); }
+    const dq = ((dlS && dlS.dlReqs) || []).filter(d => d && Number.isInteger(Number(d.seq)));
+    const dqKey = JSON.stringify(dq);
+    const newAcks = [...acks].some(x => !ackSeqs.has(x));
+    if (newAcks || dqKey !== dlReqsKey) {
+      ackSeqs = acks; dlReqsKey = dqKey;
+      dlReqs = new Map(dq.map(d => [Number(d.seq), { reply: String(d.reply || 'none'), result: d.result ? String(d.result) : null, n: Number(d.n) || 0 }]));
+      render();
+    }
     if (dlKey) {
       try { dlQ = await dlFetch('queue', 'GET'); } catch (e) { dlQ = null; }
       try { const c = await dlFetch('config', 'GET'); dlCfg = c && c.text ? c : null; dlCfgParsed = dlCfg ? dlParseConfig(dlCfg.text) : null; } catch (e) { /* keep the last */ }
