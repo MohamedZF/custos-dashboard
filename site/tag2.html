@@ -186,8 +186,8 @@
           <label data-k="level">Power level<select id="dl-level"></select></label>
           <div data-k="setting" class="lx-dl-current"><span class="lx-dl-cap">Current value</span><span id="dl-current">–</span><span class="lx-dl-cap" id="dl-current-src"></span></div>
           <label data-k="setting">New value<input id="dl-value" size="12"><span id="dl-hint"></span></label>
-          <label data-k="schedule">From (UTC)<select id="dl-first"></select></label>
-          <label data-k="schedule">To (UTC)<select id="dl-last"></select></label>
+          <label data-k="schedule">From (SAST)<select id="dl-first"></select></label>
+          <label data-k="schedule">To (SAST)<select id="dl-last"></select></label>
           <label data-k="schedule">:00<select class="dl-q"></select></label><label data-k="schedule">:15<select class="dl-q"></select></label><label data-k="schedule">:30<select class="dl-q"></select></label><label data-k="schedule">:45<select class="dl-q"></select></label>
           <label data-k="resend">First Sigfox sequence number<input id="dl-rs-first" size="6" inputmode="numeric"></label>
           <label data-k="resend">How many (1–37)<input id="dl-rs-n" size="4" inputmode="numeric" value="1"></label>
@@ -335,7 +335,7 @@
 
   <h2 class="lx-sec" id="sec-frames">Frames</h2>
   <div class="lx-card"><h3>Slots</h3><p class="lx-note">Every 15-minute cycle in this period, newest first, with the frame the tag sent for it. Recovered frames go back into their own slot, from the time decoded from the frame. A start-up frame (sent after a restart) is not part of the schedule, so it gets its own row at the time it was sent, between the slots. Times SAST.</p>
-    <p class="lx-note">How lost frames come back: the downlink server sees each gap in the Sigfox sequence numbers and, at the next downlink slot (the :45 health frame of 01, 07, 13 and 19 UTC) with no command of yours queued, asks the tag for up to 11 of them. The tag sends them in its 2 spare frames an hour, after the :00 and :30 frames, whenever it has 3.0 V or more; the P-A-P-H schedule never changes. It keeps about the last 3 days of frames, through restarts from firmware 0.8.4. The Missing frames table below follows each one.</p>
+    <p class="lx-note">How lost frames come back: the downlink server sees each gap in the Sigfox sequence numbers and, at the next downlink slot (the :45 health frame of 03:00, 09:00, 15:00 and 21:00 SAST) with no command of yours queued, asks the tag for up to 11 of them. The tag sends them in its 2 spare frames an hour, after the :00 and :30 frames, whenever it has 3.0 V or more; the P-A-P-H schedule never changes. It keeps about the last 3 days of frames, through restarts from firmware 0.8.4. The Missing frames table below follows each one.</p>
     <div class="lx-legend"><label>Show <select id="slot-filter"><option value="all">all slots</option><option value="gaps">only lost and recovered</option></select></label><span id="slot-sum"></span></div>
     <div class="lx-tbl-wrap" style="max-height:28rem"><table class="lx-tbl" id="slots"></table></div>
     <p class="lx-note" id="slot-note"></p></div>
@@ -362,6 +362,9 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const $ = id => document.getElementById(id);
   const sast = t => new Date(t * 1000 + 2 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
+  // The tag works in UTC; the page shows South African time (UTC+2) only
+  const sastHour = h => String((+h + 2) % 24).padStart(2, '0');
+  const sastHHMM = s => { const m = /^(\d{1,2}):(\d\d)$/.exec(String(s ?? '').trim()); if (!m) return s; const v = (+m[1] * 60 + +m[2] + 120) % 1440; return `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`; };
   const ago = t => { const m = (Date.now() / 1000 - t) / 60; return m < 1 ? 'just now' : m < 60 ? `${Math.round(m)} min ago` : m < 48 * 60 ? `${Math.floor(m / 60)} h ${Math.round(m % 60)} min ago` : `${Math.floor(m / 1440)} days ago`; };
   // From firmware 0.6 the health frame's GPS miss count is per hour (searches without a fix since the
   // previous health frame); before that it was the back-off's misses in a row. The newest start-up frame
@@ -589,7 +592,7 @@
       const when = sw.to ? `between ${sast(sw.from).slice(11)} and ${sast(sw.to).slice(11)}` : d.days_since_sd > 0 ? 'no write since' : 'within the last day';
       k.push(kpi('Last SD write', esc(big), '', `${esc(when)} · ${esc(res)}${d.sd_free_pct !== null ? ` · ${esc(d.sd_free_pct)}% free` : ''}<br>${esc(wait)} day${wait === 1 ? '' : 's'} of data waiting in flash`,
         res === 'failed' || res === 'no card' || d.days_since_sd >= 3 ? 'bad' : res === 'partial' || d.days_since_sd >= 2 ? 'warn' : 'ok',
-        'the tag writes once a day (10:00 UTC) when the supply is at the full level; so-so at 2 days or a partial write, sad at 3 days, a failed write or no card'));
+        'the tag writes once a day (12:00 SAST) when the supply is at the full level; so-so at 2 days or a partial write, sad at 3 days, a failed write or no card'));
     }
     $('kpis').innerHTML = k.join('');
   }
@@ -1125,7 +1128,7 @@
   // ---------- downlinks (the downlink server, cloud/downlink-worker in TAG-CODE) ----------
   // The encoder is the app's (lib/downlink.dart): keep the ids and byte layout in step with it and the firmware.
   const DL_URL = 'https://custos-downlink.custos-downlink.workers.dev';
-  const DL_SET = [[1,'gps','search_max_s','Longest search','n','s'],[2,'gps','first_search_s','First search after start-up','n','s'],[3,'gps','no_sky_s','Give up with no sky after','n','s'],[4,'gps','min_sats','Satellites needed','n',''],[5,'gps','backoff_misses','Misses before backing off (0 = off)','n',''],[6,'gps','backoff_max_min','Longest back-off','n','min'],[7,'gps','eph_refresh_h','Ephemeris refresh (0 = off)','n','h'],[8,'gps','eph_on_s','Stay on for the ephemeris','n','s'],[9,'acc','every_s','A reading every','n','s'],[10,'acc','hz','Rate','hz','Hz'],[11,'acc','burst_s','Reading length','n','s'],[12,'sd','time_utc','Time of day (UTC)','time',''],[13,'sd','max_min','Longest write per cycle','n','min'],[14,'sd','retries','Retries','n',''],[15,'bluetooth','window_s','Window length','n','s'],[16,'bluetooth','first_s','After start-up','n','s'],[17,'bluetooth','idle_min','Disconnect when idle for','n','min'],[18,'bluetooth','drop_wait_min','Advertise after a dropped link','n','min'],[19,'mortality','suspect_min','Suspected after','n','min'],[20,'mortality','confirm_min','Confirmed after','n','min'],[21,'mortality','still_mg','Still within','n','mg'],[22,'mortality','still_deg','Turned less than','n','°'],[23,'general','resume_mv','Resume margin','n','mV'],[24,'general','leds','LEDs','onoff',''],[32,null,'min_mv','From (lower limit)','n','mV'],[33,null,'gps','GPS','onoff',''],[34,null,'acc','Accelerometer','onoff',''],[35,null,'sd','SD write','onoff',''],[36,null,'sigfox','Sigfox frames','sigfox',''],[37,null,'ble','Bluetooth','ble','']]
+  const DL_SET = [[1,'gps','search_max_s','Longest search','n','s'],[2,'gps','first_search_s','First search after start-up','n','s'],[3,'gps','no_sky_s','Give up with no sky after','n','s'],[4,'gps','min_sats','Satellites needed','n',''],[5,'gps','backoff_misses','Misses before backing off (0 = off)','n',''],[6,'gps','backoff_max_min','Longest back-off','n','min'],[7,'gps','eph_refresh_h','Ephemeris refresh (0 = off)','n','h'],[8,'gps','eph_on_s','Stay on for the ephemeris','n','s'],[9,'acc','every_s','A reading every','n','s'],[10,'acc','hz','Rate','hz','Hz'],[11,'acc','burst_s','Reading length','n','s'],[12,'sd','time_utc','Time of day (SAST)','time',''],[13,'sd','max_min','Longest write per cycle','n','min'],[14,'sd','retries','Retries','n',''],[15,'bluetooth','window_s','Window length','n','s'],[16,'bluetooth','first_s','After start-up','n','s'],[17,'bluetooth','idle_min','Disconnect when idle for','n','min'],[18,'bluetooth','drop_wait_min','Advertise after a dropped link','n','min'],[19,'mortality','suspect_min','Suspected after','n','min'],[20,'mortality','confirm_min','Confirmed after','n','min'],[21,'mortality','still_mg','Still within','n','mg'],[22,'mortality','still_deg','Turned less than','n','°'],[23,'general','resume_mv','Resume margin','n','mV'],[24,'general','leds','LEDs','onoff',''],[32,null,'min_mv','From (lower limit)','n','mV'],[33,null,'gps','GPS','onoff',''],[34,null,'acc','Accelerometer','onoff',''],[35,null,'sd','SD write','onoff',''],[36,null,'sigfox','Sigfox frames','sigfox',''],[37,null,'ble','Bluetooth','ble','']]
     .map(([id, sec, key, label, kind, unit]) => ({ id, sec, key, label, kind, unit }));
   const DL_GROUPS = [['gps', 'GPS'], ['acc', 'Accelerometer'], ['sd', 'SD card'], ['bluetooth', 'Bluetooth'], ['mortality', 'Mortality'], ['general', 'General'], [null, 'Power levels']];
   const DL_SIGFOX = ['all', 'acc_health', 'every_6h', 'off'], DL_BLE = ['every', 'hourly', 'every_6h', 'off'], DL_CODES = '-PAHD';
@@ -1148,25 +1151,26 @@
   function dlValueText(st, v) {
     if (st.kind === 'onoff') return v ? 'on' : 'off';
     if (st.kind === 'hz') return v % 10 ? (v / 10).toFixed(1) : String(v / 10);
-    if (st.kind === 'time') return v >= 1440 ? 'off' : `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`;
+    if (st.kind === 'time') return v >= 1440 ? 'off' : sastHHMM(`${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`);   // shown in SAST
     if (st.kind === 'sigfox') return DL_SIGFOX[v] ?? String(v);
     if (st.kind === 'ble') return DL_BLE[v] ?? String(v);
     return String(v);
   }
-  const dlHint = st => ({ onoff: 'on or off', hz: '12.5, 26, 52 or 104', time: 'hh:mm UTC, or off', sigfox: DL_SIGFOX.join(', '), ble: DL_BLE.join(', ') })[st.kind] || (st.unit ? `in ${st.unit}` : 'a whole number');
+  const dlHint = st => ({ onoff: 'on or off', hz: '12.5, 26, 52 or 104', time: 'hh:mm SAST, or off', sigfox: DL_SIGFOX.join(', '), ble: DL_BLE.join(', ') })[st.kind] || (st.unit ? `in ${st.unit}` : 'a whole number');
   let dlKind = 'setting';
   // [hex, null] or [null, why]
   function dlMake() {
     const seq = +$('dl-seq').value.trim();
     if (!/^\d+$/.test($('dl-seq').value.trim()) || seq < 1 || seq > 255) return [null, 'The sequence number must be 1-255.'];
     if (dlKind === 'setting') {
-      const st = dlSetting(), v = dlValue(st, $('dl-value').value);
+      const st = dlSetting(), v0 = dlValue(st, $('dl-value').value);
+      const v = st.kind === 'time' && v0 !== null && v0 < 1440 ? (v0 + 1440 - 120) % 1440 : v0;   // SAST typed, UTC sent
       if (v === null || v > 0xffffffff) return [null, $('dl-value').value.trim() ? `The new value must be ${dlHint(st)}.` : ''];
       return [hex2([1, st.id, st.sec === null ? +$('dl-level').value : 0, v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255, seq]), null];
     }
     if (dlKind === 'schedule') {
       const a = +$('dl-first').value, b = +$('dl-last').value;
-      if (a > b) return [null, 'The first hour must not be after the last.'];
+      if (a > b) return [null, 'The first hour must not be after the last (the tag\'s day runs from 02:00 to 01:59 SAST, so a range cannot cross 02:00).'];
       let bits = 0; document.querySelectorAll('.dl-q').forEach((q, i) => { bits |= DL_CODES.indexOf(q.value) << (13 - 3 * i); });
       return [hex2([2, a, b, bits >> 8, bits & 255, 0, 0, seq]), null];
     }
@@ -1232,7 +1236,7 @@
     let pendTxt = '';
     if (pend) { const b = pend.hex.match(/../g).map(h => parseInt(h, 16)); if (b[1] === st.id && (st.sec !== null || b[2] === lv)) pendTxt = ` · ${dlValueText(st, ((b[3] << 24) | (b[4] << 16) | (b[5] << 8) | b[6]) >>> 0)} queued (sequence ${pend.seq})`; }
     if (ch) { $('dl-current').textContent = ch.text + unit; $('dl-current-src').textContent = `set by downlink ${ch.x.seq} on ${dlTime(ch.x.ackAt || ch.x.sentAt)}${pendTxt}`; return; }
-    $('dl-current').textContent = v === null ? 'not in the file' : v + unit;
+    $('dl-current').textContent = v === null ? 'not in the file' : (st.kind === 'time' ? sastHHMM(v) : v) + unit;
     $('dl-current-src').textContent = (v === null ? 'the tag uses its built-in default' : `from ${dlCfg.version || 'the settings file'}`) + pendTxt;
   }
   function dlConfigInfo() {
@@ -1347,7 +1351,7 @@
   function dlSetup() {
     const opt = (v, t) => `<option value="${esc(v)}">${esc(t)}</option>`;
     $('dl-group').innerHTML = DL_GROUPS.map(([g, n]) => opt(String(g), n)).join('');
-    const hours = Array.from({ length: 24 }, (_, h) => opt(h, String(h).padStart(2, '0') + ':00')).join('');
+    const hours = Array.from({ length: 24 }, (_, h) => opt(h, sastHour(h) + ':00')).join('');   // value: the UTC hour
     $('dl-first').innerHTML = hours; $('dl-last').innerHTML = hours; $('dl-last').value = '23';
     document.querySelectorAll('.dl-q').forEach((q, i) => { q.innerHTML = Object.entries(DL_FRAMES).map(([k, v]) => opt(k, v)).join(''); q.value = 'PAPH'[i]; });
     dlFillSettings();
@@ -1370,7 +1374,7 @@
       const [hex] = dlMake(); if (!hex) return;
       const st = dlSetting();
       const note = dlKind === 'setting' ? `${st.sec === null ? `level ${$('dl-level').selectedOptions[0].text.replace(/^\d+\.\s*/, '')}` : `[${st.sec}]`} ${st.key} = ${$('dl-value').value.trim()}`
-        : dlKind === 'schedule' ? `hours ${$('dl-first').value}-${$('dl-last').value}: ${[...document.querySelectorAll('.dl-q')].map(q => q.value).join('')}`
+        : dlKind === 'schedule' ? `hours ${sastHour($('dl-first').value)}-${sastHour($('dl-last').value)} SAST: ${[...document.querySelectorAll('.dl-q')].map(q => q.value).join('')}`
         : dlKind === 'resend' ? `resend ${$('dl-rs-n').value.trim()} frames from Sigfox ${$('dl-rs-first').value.trim()}` : `recovery ${$('dl-hours').value.trim()} h`;
       $('dl-queue').disabled = true; msg('Queuing…');
       try { const r = await dlFetch('queue', 'PUT', { hex, note }); msg(`Queued: sequence ${r.seq}, waiting for the next D slot.`, 'ok'); dlSeqTouched = false; }
@@ -1433,9 +1437,9 @@
     if (h) s += row('GPS misses', esc(missTxt(h)));
     s += row('Last frame', last ? `${esc(ago(last.time))} · ${esc(TYPE[last.type] || last.type)} · seq ${esc(last.seq)}${last.rssi !== null ? ` · ${esc(Math.round(last.rssi))} dBm` : ''}` : '–');
     // Downlinks
-    const dSlots = dlCfgParsed ? Object.entries(dlCfgParsed.sec.frames || {}).flatMap(([hh, q]) => [...String(q)].map((c, i) => c.toUpperCase() === 'D' ? `${hh.slice(1)}:${String(i * 15).padStart(2, '0')}` : null).filter(Boolean)) : null;
+    const dSlots = dlCfgParsed ? Object.entries(dlCfgParsed.sec.frames || {}).flatMap(([hh, q]) => [...String(q)].map((c, i) => c.toUpperCase() === 'D' ? `${sastHour(hh.slice(1))}:${String(i * 15).padStart(2, '0')}` : null).filter(Boolean)).sort() : null;
     const e = dlQ ? dlQ.entry : dlS && dlS.current, req = (dlQ || dlS || {}).lastRequest;
-    let d = row('D slots (UTC)', dSlots === null ? 'not known (no settings file on the server)' : dSlots.length ? esc(dSlots.join(', ')) : 'none: the tag cannot take downlinks');
+    let d = row('Downlink slots (SAST)', dSlots === null ? 'not known (no settings file on the server)' : dSlots.length ? esc(dSlots.join(', ')) : 'none: the tag cannot take downlinks');
     d += row('Queued', e ? `${esc(DL_CMD[e.cmd] || e.cmd)}, sequence ${esc(e.seq)}: ${esc(DL_STATE[e.status] || e.status)}` : 'nothing');
     d += row('Last frame the server heard', req ? `${esc(dlTime(req.time))} SAST: ${req.ack ? 'asked for a downlink' : 'did not ask'}` : '–');
     $('info-tag').innerHTML = t; $('info-power').innerHTML = p; $('info-sd').innerHTML = s; $('info-dl').innerHTML = d;
@@ -1454,12 +1458,12 @@
       if (!keys.length) continue;
       html += `<div class="lx-card"><h3>${esc(name)}</h3><table class="lx-tbl lx-info-tbl"><tbody>` + keys.map(k => {
         const st = DL_SET.find(x => x.sec === sec && x.key === k), v = (dlCfgParsed.sec[sec] || {})[k];
-        return `<tr><td>${esc(INFO_LABELS[sec + '.' + k] || (st ? st.label : k))}<br><span class="lx-sub2"><code>${esc(k)}</code></span></td><td>${cell(v, setBy(sec, k, 0), st && st.unit && v !== undefined ? ' ' + st.unit : '')}</td></tr>`;
+        return `<tr><td>${esc(INFO_LABELS[sec + '.' + k] || (st ? st.label : k))}<br><span class="lx-sub2"><code>${esc(k)}</code></span></td><td>${cell(st && st.kind === 'time' ? sastHHMM(v) : v, setBy(sec, k, 0), st && st.unit && v !== undefined ? ' ' + st.unit : '')}</td></tr>`;
       }).join('') + '</tbody></table></div>';
     }
     // Frame schedule: hours set in [frames], the rest PAPH
-    const fr = dlCfgParsed.sec.frames || {}, hrs = Object.keys(fr).sort();
-    html += `<div class="lx-card"><h3>Sigfox frames (UTC)</h3><p class="lx-note">One letter per quarter hour: P position, A activity, H health, D health that asks for a downlink, - none. Hours not listed send PAPH.</p><table class="lx-tbl lx-info-tbl"><tbody>${hrs.length ? hrs.map(k => `<tr><td>${esc(k.slice(1))}:00</td><td><code>${esc(fr[k])}</code></td></tr>`).join('') : '<tr><td>All hours</td><td><code>PAPH</code></td></tr>'}${hrs.length ? '<tr><td>Other hours</td><td><code>PAPH</code></td></tr>' : ''}</tbody></table></div>`;
+    const fr = dlCfgParsed.sec.frames || {}, hrs = Object.keys(fr).sort((x, y) => sastHour(x.slice(1)) - sastHour(y.slice(1)));
+    html += `<div class="lx-card"><h3>Sigfox frames (SAST)</h3><p class="lx-note">One letter per quarter hour: P position, A activity, H health, D health that asks for a downlink, - none. Hours not listed send PAPH.</p><table class="lx-tbl lx-info-tbl"><tbody>${hrs.length ? hrs.map(k => `<tr><td>${esc(sastHour(k.slice(1)))}:00</td><td><code>${esc(fr[k])}</code></td></tr>`).join('') : '<tr><td>All hours</td><td><code>PAPH</code></td></tr>'}${hrs.length ? '<tr><td>Other hours</td><td><code>PAPH</code></td></tr>' : ''}</tbody></table></div>`;
     $('info-settings').innerHTML = html;
     // Power levels side by side; a value a level takes from the level above is faded
     const names = dlLevelNames();
