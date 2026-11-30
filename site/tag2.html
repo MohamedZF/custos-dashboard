@@ -52,6 +52,7 @@
 #dash-root .lx-hex { font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; color: var(--color-fg-muted); }
 #dash-root .lx-chip { display: inline-block; font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; border: 1px solid currentColor; border-radius: 4px; padding: 0 6px; white-space: nowrap; }
 #dash-root #slots tr.st-bad .slot-st { color: var(--color-bad); font-weight: 600; } #dash-root #slots tr.st-rec .slot-st { color: var(--color-warn); font-weight: 600; } #dash-root #slots tr.st-none td { color: var(--color-fg-muted); } #dash-root .lx-muted { color: var(--color-fg-muted); }
+#dash-root #missing tr.st-ok .slot-st { color: var(--color-ok); font-weight: 600; } #dash-root #missing tr.st-rec .slot-st { color: var(--color-warn); font-weight: 600; } #dash-root #missing tr.st-bad .slot-st { color: var(--color-bad); font-weight: 600; }
 #dash-root .ty-position { color: var(--s4); } #dash-root .ty-acc { color: var(--s1); } #dash-root .ty-health { color: var(--s3); } #dash-root .ty-start-up { color: var(--s6); } #dash-root .ty-other { color: var(--color-fg-muted); }
 #dash-root .lx-tests { display: flex; flex-wrap: wrap; gap: 6px; }
 #dash-root .lx-test { font-size: var(--cds-font-size-caption); border-radius: 4px; padding: 2px 8px; border: 1px solid var(--color-border-line); }
@@ -178,7 +179,7 @@
         <div class="lx-tbl-wrap" style="max-height:10rem"><table class="lx-tbl" id="dl-history"></table></div>
       </section>
       <section class="lx-dl-block"><h3>New command</h3>
-        <div class="lx-range lx-dl-kinds" role="group" aria-label="Command"><button type="button" data-kind="setting" aria-pressed="true">Change a setting</button><button type="button" data-kind="schedule" aria-pressed="false">Frame schedule</button><button type="button" data-kind="recovery" aria-pressed="false">Recovery mode</button><button type="button" data-kind="resend" aria-pressed="false">Resend frames</button></div>
+        <div class="lx-range lx-dl-kinds" role="group" aria-label="Command"><button type="button" data-kind="setting" aria-pressed="true">Change a setting</button><button type="button" data-kind="schedule" aria-pressed="false">Frame schedule</button><button type="button" data-kind="resend" aria-pressed="false">Resend frames</button></div>
         <form class="lx-dl-form" id="dl-form" autocomplete="off">
           <label data-k="setting">Group<select id="dl-group"></select></label>
           <label data-k="setting">Setting<select id="dl-setting"></select></label>
@@ -188,7 +189,6 @@
           <label data-k="schedule">From (UTC)<select id="dl-first"></select></label>
           <label data-k="schedule">To (UTC)<select id="dl-last"></select></label>
           <label data-k="schedule">:00<select class="dl-q"></select></label><label data-k="schedule">:15<select class="dl-q"></select></label><label data-k="schedule">:30<select class="dl-q"></select></label><label data-k="schedule">:45<select class="dl-q"></select></label>
-          <label data-k="recovery" title="The schedule stays as it is; lost frames are also resent when the cap is below full (the no_sd level)">Hours: resends below full power too (0 ends it)<input id="dl-hours" size="6" value="24"></label>
           <label data-k="resend">First Sigfox sequence number<input id="dl-rs-first" size="6" inputmode="numeric"></label>
           <label data-k="resend">How many (1–37)<input id="dl-rs-n" size="4" inputmode="numeric" value="1"></label>
           <label>Sequence<input id="dl-seq" size="5" inputmode="numeric" value="1"></label>
@@ -335,10 +335,13 @@
 
   <h2 class="lx-sec" id="sec-frames">Frames</h2>
   <div class="lx-card"><h3>Slots</h3><p class="lx-note">Every 15-minute cycle in this period, newest first, with the frame the tag sent for it. Recovered frames go back into their own slot, from the time decoded from the frame. Times SAST.</p>
-    <p class="lx-note">How lost frames come back: the downlink server sees each gap in the Sigfox sequence numbers and, at the next downlink slot (01, 07, 13 and 19 UTC) with no command of yours queued, asks the tag for up to 11 of them. The tag sends them in its 2 spare frames an hour, after the :00 and :30 frames, at full power (with recovery mode on, also down to 3.0 V); the P-A-P-H schedule never changes. It keeps about the last 3 days of frames (firmware 0.8.4 keeps them through restarts).</p>
+    <p class="lx-note">How lost frames come back: the downlink server sees each gap in the Sigfox sequence numbers and, at the next downlink slot (01, 07, 13 and 19 UTC) with no command of yours queued, asks the tag for up to 11 of them. The tag sends them in its 2 spare frames an hour, after the :00 and :30 frames, whenever it has 3.0 V or more; the P-A-P-H schedule never changes. It keeps about the last 3 days of frames, through restarts from firmware 0.8.4. The Missing frames table below follows each one.</p>
     <div class="lx-legend"><label>Show <select id="slot-filter"><option value="all">all slots</option><option value="gaps">only lost and recovered</option></select></label><span id="slot-sum"></span></div>
     <div class="lx-tbl-wrap" style="max-height:28rem"><table class="lx-tbl" id="slots"></table></div>
     <p class="lx-note" id="slot-note"></p></div>
+  <div class="lx-card"><h3>Missing frames</h3><p class="lx-note">Every frame the tag sent in this period that Sigfox did not deliver (a gap in the sequence numbers), and where it is in being recovered. Times SAST.</p>
+    <div class="lx-legend"><label>Show <select id="miss-filter"><option value="all">all</option><option value="open">not recovered yet</option></select></label><span id="miss-sum"></span></div>
+    <div class="lx-tbl-wrap" style="max-height:24rem"><table class="lx-tbl" id="missing"></table></div></div>
   <div class="lx-card"><p class="lx-note" style="margin-top:0">Every frame in this period, newest first, decoded.</p>
     <div class="lx-tbl-wrap"><table class="lx-tbl" id="log"></table></div></div>
 
@@ -488,7 +491,7 @@
   // never a frame, so not counted as lost
   let ackSeqs = new Set();
   // Downlink requests (D-slot health frames) from the downlink server, by Sigfox sequence number
-  let dlReqs = new Map(), dlReqsKey = '';
+  let dlReqs = new Map(), dlReqsKey = '', lostKey = '';
   const DL_CMD_NAMES = { setting: 'setting', recovery: 'recovery', resend: 'resend', schedule: 'schedule' };
   function dreqOf(f) {
     if (f.type !== 'health' || f.seq === null || f.seq === undefined) return null;
@@ -1019,7 +1022,7 @@
         const name = dreqOf(f) ? 'Health + downlink' : TYPE[f.type] || 'Other';
         return `<span class="lx-chip ty-${esc(f.type)}">${esc(name)}</span> <span class="lx-muted">#${esc(f.seq)}</span>`;
       }).join(' ');
-      const other = cyc.length && cyc[0].type !== { P: 'position', A: 'acc', H: 'health', D: 'health' }[L] ? (cyc[0].type === 'position' ? ' <span class="lx-muted">(a position instead: recovery mode before firmware 0.8.3)</span>' : '') : '';
+      const other = cyc.length && cyc[0].type !== { P: 'position', A: 'acc', H: 'health', D: 'health' }[L] ? (cyc[0].type === 'position' ? ' <span class="lx-muted">(a position instead: the old recovery mode, before firmware 0.8.3)</span>' : '') : '';
       const det = [...cyc, ...su].map(f => (dreqOf(f) ? dreqText(dreqOf(f)) + ' · ' : '') + summary(f)).join(' | ');
       rows.push(`<tr class="${cls}"><td style="white-space:nowrap">${esc(sast(start))}–${esc(sast(e).slice(11))}</td><td>${esc(SLOT_NAMES[L] || L)}</td><td>${sent || '–'}${other}</td><td class="slot-st">${esc(st)}</td><td>${esc(det || '')}</td></tr>`);
       if (rows.length >= 400) break;
@@ -1029,6 +1032,58 @@
     $('slot-sum').textContent = `${nOk} on time · ${nRec} recovered · ${nLost} lost`;
     $('slot-note').textContent = (dlCfgParsed ? 'Scheduled: from the tag\'s settings on the downlink server.' : 'Scheduled: PAPH every hour assumed (unlock Downlinks to use the tag\'s own schedule).') +
       (unplaced.length ? ` ${unplaced.length === 1 ? 'A recovered position frame without a fix carries' : unplaced.length + ' recovered position frames without a fix carry'} no time, so ${unplaced.length === 1 ? 'it is' : 'they are'} not placed (#${unplaced.map(f => f.seq).join(', #')}): see the frame list below.` : '');
+  }
+  // ---------- missing frames: each sequence number Sigfox did not deliver ----------
+  // The gaps come from the frames themselves; the downlink server says which it still has to ask
+  // for (lost), which it asked for and when (asked), and which were too old for the tag's store (gone).
+  // A gap's numbers are matched to the empty cycle slots between the frames either side, in order;
+  // when the counts differ (a lost resend or start-up has no slot) the slot is left as a range.
+  let missFilter = 'all';
+  try { const v = localStorage.getItem('custos-tag2-miss'); if (v === 'open') missFilter = v; } catch (e) {}
+  function renderMissing(F) {
+    const endOf = t => Math.round((t + 20) / SLOT_S) * SLOT_S;
+    const onTime = new Set(), recSlot = new Map();
+    for (const f of F) {
+      if (f.type === 'start-up') continue;
+      if (!f.recovered) onTime.add(endOf(f.time));
+      else if (f.timeKnown) recSlot.set(endOf(f.time), f);
+    }
+    const srv = s => (dlS && dlS[s]) || [];
+    const lostS = new Set(srv('lost').map(x => Number(x.seq)));
+    const askedS = new Map(srv('asked').map(x => [Number(x.seq), x]));
+    const goneS = new Map(srv('gone').map(x => [Number(x.seq), x]));
+    const rows = []; let n = { waiting: 0, asked: 0, recovered: 0, gone: 0 };
+    for (const g of delivery(F).gaps) {
+      const a = g.from, b = g.to, seqs = [];
+      for (let k = 1; k < (b.seq - a.seq + 4096) % 4096; k++) { const s = (a.seq + k) % 4096; if (!ackSeqs.has(s)) seqs.push(s); }
+      const e0 = endOf(rxTime(a)), e1 = endOf(rxTime(b)), slots = [];
+      for (let e = e0 + SLOT_S; e < e1; e += SLOT_S) if (!onTime.has(e) && slotLetter(e - SLOT_S) !== '-') slots.push(e);
+      const exact = slots.length === seqs.length;
+      seqs.forEach((s, i) => {
+        const e = exact ? slots[i] : null, rec = e !== null ? recSlot.get(e) : null;
+        let st, cls, det = '';
+        const q = askedS.get(s);
+        if (rec) { st = 'Recovered'; cls = 'st-ok'; n.recovered++; det = `arrived ${sast(rxTime(rec))}, #${rec.seq}`; }
+        else if (q) {
+          const dq = q.dSeq !== null && q.dSeq !== undefined ? dlReqs.get(Number(q.dSeq)) : null;
+          const late = Date.now() / 1000 - q.askedAt > 12 * 3600;      // 11 asked at a slot go out within 6 h
+          if (late) { st = 'Asked for, never sent: the tag no longer had it'; cls = 'st-bad'; n.gone++; }
+          else { st = 'Asked for, waiting for the tag'; cls = 'st-rec'; n.asked++; }
+          det = `asked ${sast(q.askedAt)} at the D slot of #${q.dSeq}${dq && dq.result === 'delivered' ? ', delivered' : dq && dq.result === 'failed' ? ', not delivered: asked again' : ''}`;
+        }
+        else if (goneS.has(s)) { st = 'Gone: older than the tag keeps'; cls = 'st-bad'; n.gone++; }
+        else if (lostS.has(s) || !dlS) { st = 'Queued for the next downlink slot'; cls = 'st-wait'; n.waiting++; }
+        else { st = 'Not on the server\'s list (lost before it was watching)'; cls = 'st-none'; }
+        if (missFilter === 'open' && cls === 'st-ok') return;
+        const slot = e !== null ? `${sast(e - SLOT_S)}–${sast(e).slice(11)}` : `between ${sast(rxTime(a))} and ${sast(rxTime(b)).slice(11)}`;
+        const exp = e !== null ? SLOT_NAMES[slotLetter(e - SLOT_S)] || '' : 'not known';
+        rows.push({ t: e ?? rxTime(a), html: `<tr class="${cls}"><td class="lx-num">${esc(s)}</td><td style="white-space:nowrap">${esc(slot)}</td><td>${esc(exp)}</td><td class="slot-st">${esc(st)}</td><td>${esc(det)}</td></tr>` });
+      });
+    }
+    rows.sort((x, y) => y.t - x.t);
+    $('missing').innerHTML = '<thead><tr><th class="lx-num">Seq</th><th>Slot</th><th>Frame</th><th>Status</th><th>Detail</th></tr></thead><tbody>' +
+      (rows.slice(0, 400).map(r => r.html).join('') || `<tr><td colspan="5">${missFilter === 'open' ? 'Nothing left to recover in this period.' : 'No frames went missing in this period.'}</td></tr>`) + '</tbody>';
+    $('miss-sum').textContent = `${n.waiting} queued · ${n.asked} asked for · ${n.recovered} recovered · ${n.gone} cannot come back`;
   }
   function renderLog(F) {
     const rows = [...F].reverse().slice(0, 400);
@@ -1244,7 +1299,9 @@
     const dq = ((dlS && dlS.dlReqs) || []).filter(d => d && Number.isInteger(Number(d.seq)));
     const dqKey = JSON.stringify(dq);
     const newAcks = [...acks].some(x => !ackSeqs.has(x));
-    if (newAcks || dqKey !== dlReqsKey) {
+    const lk = JSON.stringify([dlS && dlS.lost, dlS && dlS.asked, dlS && dlS.gone]);
+    if (newAcks || dqKey !== dlReqsKey || lk !== lostKey) {
+      lostKey = lk;
       ackSeqs = acks; dlReqsKey = dqKey;
       dlReqs = new Map(dq.map(d => [Number(d.seq), { reply: String(d.reply || 'none'), result: d.result ? String(d.result) : null, n: Number(d.n) || 0 }]));
       render();
@@ -1268,6 +1325,8 @@
     $('dl-close').addEventListener('click', () => dlg.close());
     dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
     document.querySelectorAll('.lx-dl-kinds button').forEach(b => b.addEventListener('click', () => { dlKind = b.dataset.kind; dlForm(); }));
+    $('miss-filter').value = missFilter;
+    $('miss-filter').addEventListener('change', e => { missFilter = e.target.value; try { localStorage.setItem('custos-tag2-miss', missFilter); } catch (x) {} renderMissing(inRange()); });
     $('slot-filter').value = slotFilter;
     $('slot-filter').addEventListener('change', e => { slotFilter = e.target.value; try { localStorage.setItem('custos-tag2-slots', slotFilter); } catch (x) {} renderSlots(inRange()); });
     $('dl-group').addEventListener('change', () => { dlFillSettings(); $('dl-value').value = ''; dlForm(); });
@@ -1387,7 +1446,7 @@
     const F = inRange();
     document.querySelectorAll('[data-range]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.range === range)));
     $('range-empty').hidden = F.length > 0;
-    renderKpis(F); renderPower(); renderHealth(F); renderActivity(F); renderBehaviour(F); renderGps(F); renderLink(F); renderSlots(F); renderLog(F); status(); if (dlQ || dlS) dlRender(); renderInfo();
+    renderKpis(F); renderPower(); renderHealth(F); renderActivity(F); renderBehaviour(F); renderGps(F); renderLink(F); renderSlots(F); renderMissing(F); renderLog(F); status(); if (dlQ || dlS) dlRender(); renderInfo();
   }
   function apply(payload, bundle) {
     meta = payload.meta; lastIv = bundle.iv; all = prepare(payload.frames || []);
