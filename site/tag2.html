@@ -51,7 +51,7 @@
 #dash-root table.lx-tbl .lx-num { text-align: right; white-space: nowrap; }
 #dash-root .lx-hex { font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; color: var(--color-fg-muted); }
 #dash-root .lx-chip { display: inline-block; font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; border: 1px solid currentColor; border-radius: 4px; padding: 0 6px; white-space: nowrap; }
-#dash-root #slots tr.st-bad .slot-st { color: var(--color-bad); font-weight: 600; } #dash-root #slots tr.st-rec .slot-st { color: var(--color-warn); font-weight: 600; } #dash-root #slots tr.st-none td { color: var(--color-fg-muted); } #dash-root #slots tr.st-unsched td { color: var(--color-fg-muted); font-style: italic; background: color-mix(in srgb, var(--color-fg-muted) 6%, transparent); } #dash-root .lx-muted { color: var(--color-fg-muted); }
+#dash-root #slots tr.st-bad .slot-st { color: var(--color-bad); font-weight: 600; } #dash-root #slots tr.st-rec .slot-st { color: var(--color-warn); font-weight: 600; } #dash-root #slots tr.st-none td { color: var(--color-fg-muted); } #dash-root .lx-utc { border-left: 3px solid var(--color-warn); padding-left: 8px; } #dash-root #slots tr.st-unsched td { color: var(--color-fg-muted); font-style: italic; background: color-mix(in srgb, var(--color-fg-muted) 6%, transparent); } #dash-root .lx-muted { color: var(--color-fg-muted); }
 #dash-root #missing tr.st-ok .slot-st { color: var(--color-ok); font-weight: 600; } #dash-root #missing tr.st-rec .slot-st { color: var(--color-warn); font-weight: 600; } #dash-root #missing tr.st-bad .slot-st { color: var(--color-bad); font-weight: 600; }
 #dash-root .ty-position { color: var(--s4); } #dash-root .ty-acc { color: var(--s1); } #dash-root .ty-health { color: var(--s3); } #dash-root .ty-start-up { color: var(--s6); } #dash-root .ty-other { color: var(--color-fg-muted); }
 #dash-root .lx-tests { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -177,6 +177,7 @@
       <section class="lx-dl-block"><h3>Queue</h3>
         <dl class="lx-facts" id="dl-status"><div><dt>Server</dt><dd>Loading…</dd></div></dl>
         <div class="lx-tbl-wrap" style="max-height:10rem"><table class="lx-tbl" id="dl-history"></table></div>
+        <p class="lx-note lx-utc"><b>UTC:</b> frame-schedule commands queued before 30 Nov 2026 give their hours in UTC (the tag's clock): add 2 hours for South African time.</p>
       </section>
       <section class="lx-dl-block"><h3>New command</h3>
         <div class="lx-range lx-dl-kinds" role="group" aria-label="Command"><button type="button" data-kind="setting" aria-pressed="true">Change a setting</button><button type="button" data-kind="schedule" aria-pressed="false">Frame schedule</button><button type="button" data-kind="resend" aria-pressed="false">Resend frames</button></div>
@@ -199,6 +200,7 @@
       </section>
       <section class="lx-dl-block"><h3>Tag settings on file</h3>
         <p class="lx-note" id="dl-config">Loading…</p>
+        <p class="lx-note lx-utc"><b>Needs UTC:</b> a CONFIG.TXT must give its times in UTC, as the tag reads them: <code>time_utc</code> under <code>[sd]</code> and the <code>h00</code>–<code>h23</code> hours under <code>[frames]</code>. UTC is South African time minus 2 hours (12:00 SAST = 10:00 UTC).</p>
         <div class="lx-dl-actions"><label class="lx-dl-file">Replace with a CONFIG.TXT…<input type="file" id="dl-config-file" accept=".txt,text/plain" hidden></label></div>
       </section>
     </dialog>
@@ -364,6 +366,7 @@
   const sast = t => new Date(t * 1000 + 2 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
   // The tag works in UTC; the page shows South African time (UTC+2) only
   const sastHour = h => String((+h + 2) % 24).padStart(2, '0');
+  const sastText = s => String(s ?? '').replace(/\b(\d{1,2}:\d\d) UTC\b/g, (_, x) => sastHHMM(x) + ' SAST');
   const sastHHMM = s => { const m = /^(\d{1,2}):(\d\d)$/.exec(String(s ?? '').trim()); if (!m) return s; const v = (+m[1] * 60 + +m[2] + 120) % 1440; return `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`; };
   const ago = t => { const m = (Date.now() / 1000 - t) / 60; return m < 1 ? 'just now' : m < 60 ? `${Math.round(m)} min ago` : m < 48 * 60 ? `${Math.floor(m / 60)} h ${Math.round(m % 60)} min ago` : `${Math.floor(m / 1440)} days ago`; };
   // From firmware 0.6 the health frame's GPS miss count is per hour (searches without a fix since the
@@ -1247,7 +1250,7 @@
     const match = !su ? 'No start-up frame yet to check it against.'
       : su.d.config === check ? `It matches the tag: the ${sast(su.time)} start-up frame reports the same config check (${check}).`
       : `The ${sast(su.time)} start-up frame reports config check ${su.d.config}, not ${check}: the tag ${su.time > dlCfg.savedAt ? 'is running other settings' : 'may have been changed since'}.`;
-    el.textContent = `Version ${dlCfg.version || '?'}, ${dlCfg.source || 'saved'} (on file since ${dlTime(dlCfg.savedAt)}). ${match} Settings changed by downlink since then are shown as current, unless the tag refused them.`;
+    el.textContent = `Version ${dlCfg.version || '?'}, ${sastText(dlCfg.source || 'saved')} (on file since ${dlTime(dlCfg.savedAt)}). ${match} Settings changed by downlink since then are shown as current, unless the tag refused them.`;
   }
 
   // ---- queue, server and key ----
@@ -1310,7 +1313,7 @@
     }
     $('dl-status').innerHTML = h;
     const hist = dlQ ? dlQ.history : [];
-    $('dl-history').innerHTML = hist.length ? '<thead><tr><th>Command</th><th class="lx-num">Seq</th><th>Change</th><th>Result</th><th>When</th></tr></thead><tbody>' + hist.map(x => `<tr><td>${esc(DL_CMD[x.cmd] || x.cmd)}</td><td class="lx-num">${esc(x.seq)}</td><td>${esc(x.note || String(x.hex || '').toUpperCase())}</td><td>${esc(x.status)}${x.ackInfo ? ` · ${esc(x.ackInfo)}` : ''}</td><td>${esc(dlTime(x.ackAt || x.sentAt || x.queuedAt))}</td></tr>`).join('') + '</tbody>' : '';
+    $('dl-history').innerHTML = hist.length ? '<thead><tr><th>Command</th><th class="lx-num">Seq</th><th>Change</th><th>Result</th><th>When</th></tr></thead><tbody>' + hist.map(x => `<tr><td>${esc(DL_CMD[x.cmd] || x.cmd)}</td><td class="lx-num">${esc(x.seq)}</td><td>${esc(x.note ? sastText(x.note) : String(x.hex || '').toUpperCase())}</td><td>${esc(x.status)}${x.ackInfo ? ` · ${esc(x.ackInfo)}` : ''}</td><td>${esc(dlTime(x.ackAt || x.sentAt || x.queuedAt))}</td></tr>`).join('') + '</tbody>' : '';
     $('dl-cancel').hidden = !(dlQ && dlQ.entry && dlQ.entry.status === 'pending');
     $('dl-keystate').textContent = dlKey ? (dlQ ? '' : 'The downlink server did not accept this page\'s key: run scripts/downlink-key.mjs again.')
       : dlKeyState === 'missing' ? 'Queuing is not set up on this site yet (scripts/downlink-key.mjs).'
