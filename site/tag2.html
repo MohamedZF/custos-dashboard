@@ -503,7 +503,20 @@
   function dreqText(q) {
     const res = q.result === 'delivered' ? ', delivered' : q.result === 'failed' ? ', not delivered' : '';
     if (q.reply === 'none') return 'downlink request: nothing to send';
-    if (q.reply === 'resend') return `downlink request: resend of ${q.n || 'lost'} frame${q.n === 1 ? '' : 's'} sent${res}`;
+    if (q.reply === 'resend') {
+      const list = q.seqs && q.seqs.length ? ` (Sigfox ${q.seqs.join(', ')})` : '';
+      let s = `downlink request: resend of ${q.n || 'lost'} frame${q.n === 1 ? '' : 's'}${list} sent${res}`;
+      if (list) {
+        // which of the asked-for frames have come in since (a sequence number comes round every 4096
+        // frames, about 6 weeks, so only frames from the tag's 3-day store before the request count)
+        const since = (q.time || 0) - 6 * 86400;
+        const got = new Set(all.filter(f => f.seq !== null && f.seq !== undefined && rxTime(f) >= since).map(f => Number(f.seq)));
+        const ok = q.seqs.filter(x => got.has(x)), wait = q.seqs.filter(x => !got.has(x));
+        s += ` · arrived ${ok.length} of ${q.seqs.length}` +
+          (ok.length ? `: ${ok.join(', ')}` : '') + (wait.length ? ` · not yet: ${wait.join(', ')}` : '');
+      }
+      return s;
+    }
     if (q.reply === 'command') return 'downlink request: a command was sent';
     return `downlink request: ${DL_CMD_NAMES[q.reply] || q.reply} command sent${res}`;
   }
@@ -1303,7 +1316,13 @@
     if (newAcks || dqKey !== dlReqsKey || lk !== lostKey) {
       lostKey = lk;
       ackSeqs = acks; dlReqsKey = dqKey;
-      dlReqs = new Map(dq.map(d => [Number(d.seq), { reply: String(d.reply || 'none'), result: d.result ? String(d.result) : null, n: Number(d.n) || 0 }]));
+      // the frames each resend asked for, from the server's log of asked frames (by the D slot's seq)
+      const askedBy = new Map();
+      for (const x of (dlS && dlS.asked) || []) {
+        const k = Number(x.dSeq), s = Number(x.seq);
+        if (Number.isInteger(k) && Number.isInteger(s)) { if (!askedBy.has(k)) askedBy.set(k, []); askedBy.get(k).push(s); }
+      }
+      dlReqs = new Map(dq.map(d => [Number(d.seq), { reply: String(d.reply || 'none'), result: d.result ? String(d.result) : null, n: Number(d.n) || 0, time: Number(d.time) || 0, seqs: askedBy.get(Number(d.seq)) || [] }]));
       render();
     }
     if (dlKey) {
