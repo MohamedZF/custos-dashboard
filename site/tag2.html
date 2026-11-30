@@ -51,7 +51,7 @@
 #dash-root table.lx-tbl .lx-num { text-align: right; white-space: nowrap; }
 #dash-root .lx-hex { font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; color: var(--color-fg-muted); }
 #dash-root .lx-chip { display: inline-block; font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; border: 1px solid currentColor; border-radius: 4px; padding: 0 6px; white-space: nowrap; }
-#dash-root #slots tr.st-bad .slot-st { color: var(--color-bad); font-weight: 600; } #dash-root #slots tr.st-rec .slot-st { color: var(--color-warn); font-weight: 600; } #dash-root #slots tr.st-none td { color: var(--color-fg-muted); } #dash-root .lx-muted { color: var(--color-fg-muted); }
+#dash-root #slots tr.st-bad .slot-st { color: var(--color-bad); font-weight: 600; } #dash-root #slots tr.st-rec .slot-st { color: var(--color-warn); font-weight: 600; } #dash-root #slots tr.st-none td { color: var(--color-fg-muted); } #dash-root #slots tr.st-unsched td { color: var(--color-fg-muted); font-style: italic; background: color-mix(in srgb, var(--color-fg-muted) 6%, transparent); } #dash-root .lx-muted { color: var(--color-fg-muted); }
 #dash-root #missing tr.st-ok .slot-st { color: var(--color-ok); font-weight: 600; } #dash-root #missing tr.st-rec .slot-st { color: var(--color-warn); font-weight: 600; } #dash-root #missing tr.st-bad .slot-st { color: var(--color-bad); font-weight: 600; }
 #dash-root .ty-position { color: var(--s4); } #dash-root .ty-acc { color: var(--s1); } #dash-root .ty-health { color: var(--s3); } #dash-root .ty-start-up { color: var(--s6); } #dash-root .ty-other { color: var(--color-fg-muted); }
 #dash-root .lx-tests { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -334,8 +334,8 @@
   </div>
 
   <h2 class="lx-sec" id="sec-frames">Frames</h2>
-  <div class="lx-card"><h3>Slots</h3><p class="lx-note">Every 15-minute cycle in this period, newest first, with the frame the tag sent for it. Recovered frames go back into their own slot, from the time decoded from the frame. Times SAST.</p>
-    <p class="lx-note">How lost frames come back: the downlink server sees each gap in the Sigfox sequence numbers and, at the next downlink slot (01, 07, 13 and 19 UTC) with no command of yours queued, asks the tag for up to 11 of them. The tag sends them in its 2 spare frames an hour, after the :00 and :30 frames, whenever it has 3.0 V or more; the P-A-P-H schedule never changes. It keeps about the last 3 days of frames, through restarts from firmware 0.8.4. The Missing frames table below follows each one.</p>
+  <div class="lx-card"><h3>Slots</h3><p class="lx-note">Every 15-minute cycle in this period, newest first, with the frame the tag sent for it. Recovered frames go back into their own slot, from the time decoded from the frame. A start-up frame (sent after a restart) is not part of the schedule, so it gets its own row at the time it was sent, between the slots. Times SAST.</p>
+    <p class="lx-note">How lost frames come back: the downlink server sees each gap in the Sigfox sequence numbers and, at the next downlink slot (the :45 health frame of 01, 07, 13 and 19 UTC) with no command of yours queued, asks the tag for up to 11 of them. The tag sends them in its 2 spare frames an hour, after the :00 and :30 frames, whenever it has 3.0 V or more; the P-A-P-H schedule never changes. It keeps about the last 3 days of frames, through restarts from firmware 0.8.4. The Missing frames table below follows each one.</p>
     <div class="lx-legend"><label>Show <select id="slot-filter"><option value="all">all slots</option><option value="gaps">only lost and recovered</option></select></label><span id="slot-sum"></span></div>
     <div class="lx-tbl-wrap" style="max-height:28rem"><table class="lx-tbl" id="slots"></table></div>
     <p class="lx-note" id="slot-note"></p></div>
@@ -1010,10 +1010,12 @@
   function renderSlots(F) {
     const now = Date.now() / 1000, from = now - RANGES[range] * 3600;
     const endOf = t => Math.round((t + 20) / SLOT_S) * SLOT_S;
-    const by = new Map(), unplaced = [];
+    const by = new Map(), unplaced = [], starts = [];
     for (const f of F) {
       if (f.recovered && !f.timeKnown) { unplaced.push(f); continue; }
-      const e = f.type === 'start-up' ? Math.ceil((f.time + 1) / SLOT_S) * SLOT_S : endOf(f.time);   // a start-up frame: the slot it falls in
+      // A start-up frame is not in the schedule: its own row at its own time, between the slots
+      if (f.type === 'start-up') { starts.push(f); continue; }
+      const e = endOf(f.time);
       if (!by.has(e)) by.set(e, []);
       by.get(e).push(f);
     }
@@ -1021,15 +1023,25 @@
     const lostAt = e => gaps.some(g => rxTime(g.from) < e - 20 && rxTime(g.to) > e - 20);
     const first = Math.ceil(from / SLOT_S) * SLOT_S, last = Math.floor((now - 60) / SLOT_S) * SLOT_S;
     const rows = []; let nOk = 0, nRec = 0, nLost = 0;
+    starts.sort((a, b) => b.time - a.time);
+    let si = 0;
+    while (si < starts.length && starts[si].time > last) si++;     // in the slot still running: not shown yet
     for (let e = last; e >= first + SLOT_S; e -= SLOT_S) {
       const start = e - SLOT_S, L = slotLetter(start), fs = by.get(e) || [];
-      const cyc = fs.filter(f => f.type !== 'start-up'), su = fs.filter(f => f.type === 'start-up');
+      const cyc = fs, su = [];
+      let restarted = false;
+      for (; si < starts.length && starts[si].time >= start; si++) {
+        restarted = true;
+        const f = starts[si];
+        if (slotFilter === 'gaps') continue;
+        rows.push(`<tr class="st-unsched"><td style="white-space:nowrap">${esc(sast(f.time))}</td><td>Not scheduled</td><td><span class="lx-chip ty-start-up">${esc(TYPE[f.type] || 'Start-up')}</span> <span class="lx-muted">#${esc(f.seq)}</span></td><td class="slot-st">Start-up frame (sent after a restart, outside the slots)</td><td>${esc(summary(f))}</td></tr>`);
+      }
       let st, cls;
       if (cyc.some(f => !f.recovered)) { st = 'On time'; cls = 'st-ok'; nOk++; }
       else if (cyc.length) { st = 'Recovered, arrived ' + sast(rxTime(cyc[0])).slice(11) + (sast(rxTime(cyc[0])).slice(0, 10) !== sast(e).slice(0, 10) ? ' on ' + sast(rxTime(cyc[0])).slice(5, 10) : ''); cls = 'st-rec'; nRec++; }
       else if (lostAt(e)) { st = 'Lost, not recovered yet'; cls = 'st-bad'; nLost++; }
       else if (L === '-') { st = 'None scheduled'; cls = 'st-none'; }
-      else { st = 'Nothing sent'; cls = 'st-none'; }
+      else { st = restarted ? 'Nothing sent: the tag restarted in this slot' : 'Nothing sent'; cls = 'st-none'; }
       if (slotFilter === 'gaps' && cls !== 'st-rec' && cls !== 'st-bad') continue;
       const sent = [...cyc, ...su].map(f => {
         const name = dreqOf(f) ? 'Health + downlink' : TYPE[f.type] || 'Other';
