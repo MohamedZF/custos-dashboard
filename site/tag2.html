@@ -319,7 +319,7 @@
 
   <h2 class="lx-sec" id="sec-gps">GPS</h2>
   <div class="lx-grid">
-    <div class="lx-card"><h3>GPS results</h3><p class="lx-note">What each position frame's search found. Indoors the tag hears no satellites and backs off to one search an hour.</p>
+    <div class="lx-card"><h3>GPS results</h3><p class="lx-note">What each position frame's search found. Indoors the tag hears no satellites and backs off to one search an hour. From firmware 0.8.12 the accuracy is the GPS's own estimate for the fix taken (±m, the class it falls in: 2, 3, 5, 8, 12, 20 or 50 m); the tag picks its fix by it (firmware 0.8.8 on), and a "poor fix" is one less accurate than the first step of the tag's accuracy curve (15 m with the quick settings). TTF is how long the GPS was on, settling included. Older frames show HDOP, which only rates the satellites' spread in the sky.</p>
       <dl class="lx-facts" id="gps-facts"></dl>
       <div class="lx-tbl-wrap" style="max-height:14rem"><table class="lx-tbl" id="fixes"></table></div></div>
     <div class="lx-card"><h3>Fix rate by hour of day</h3><p class="lx-note">Share of position-frame searches that got a fix, by the hour of the search (SAST). Hover a bar for the median time to fix.</p>
@@ -382,6 +382,9 @@
   // before a health frame says which firmware sent it.
   const missPerHour = f => { const su = [...all].reverse().find(s => s.type === 'start-up' && s.d && s.time <= f.time); return !!su && su.d.firmware >= 6; };
   const actOld = f => CustosFrames.actScaleFor(TAG, f.time) === 1;
+  // GPS quality of a position frame: from 0.8.12 the fix's accuracy ("±5 m"), before it the HDOP
+  const accM = f => (f.type === 'position' && f.d && CustosFrames.gpsAccFor(TAG, f.time)) ? CustosFrames.ACC_M[f.d.hdop] : undefined;
+  const gpsQ = f => { if (f.type !== 'position') return '–'; const m = accM(f); return m === undefined ? `HDOP ${f.d.hdop}` : m === null ? 'accuracy not known' : `±${m} m`; };
   const missN = f => f.d.gps_misses === 15 ? '15+' : String(f.d.gps_misses);
   const missTxt = f => `${missN(f)} missed ${missPerHour(f) ? 'in the last hour' : 'in a row'}`;
   // Clock: the tag puts its own time in health, activity and start-up frames only once its clock is
@@ -769,7 +772,7 @@
     $('gps-facts').innerHTML = `<div><dt>Position frames</dt><dd>${esc(P.length)}</dd></div><div><dt>Fixes</dt><dd>${esc(count('FIX') + count('FIX_POOR'))}${count('FIX_POOR') ? ` (${esc(count('FIX_POOR'))} poor)` : ''}</dd></div>
       <div><dt>No satellites / timed out</dt><dd>${esc(count('NO_SKY'))} / ${esc(count('NO_FIX'))}</dd></div><div><dt>Median time to fix</dt><dd>${ttf === null ? '–' : esc(ttf) + ' s'}</dd></div>`;
     const rows = [...fixes].reverse().slice(0, 50);
-    $('fixes').innerHTML = rows.length ? '<thead><tr><th>Frame</th><th>Position</th><th class="lx-num">HDOP</th><th class="lx-num">TTF</th></tr></thead><tbody>' + rows.map(f => `<tr><td>${esc(sast(f.time))}</td><td>${esc(f.d.position[0].toFixed(5))}, ${esc(f.d.position[1].toFixed(5))}</td><td class="lx-num">${f.type === 'position' ? esc(f.d.hdop) : '–'}</td><td class="lx-num">${esc(f.d.ttf_s)} s</td></tr>`).join('') + '</tbody>' : '<tbody><tr><td>No GPS fixes in this period.</td></tr></tbody>';
+    $('fixes').innerHTML = rows.length ? '<thead><tr><th>Frame</th><th>Position</th><th class="lx-num">Accuracy</th><th class="lx-num">TTF</th></tr></thead><tbody>' + rows.map(f => `<tr><td>${esc(sast(f.time))}</td><td>${esc(f.d.position[0].toFixed(5))}, ${esc(f.d.position[1].toFixed(5))}</td><td class="lx-num">${esc(gpsQ(f))}</td><td class="lx-num">${esc(f.d.ttf_s)} s</td></tr>`).join('') + '</tbody>' : '<tbody><tr><td>No GPS fixes in this period.</td></tr></tbody>';
     const B = behaviour(F);
     hodBars($('ch-fix-hod'), d3.range(24).map(h => { const s = B.searches.filter(x => x.h === h), ok = s.filter(x => x.ok); return { k: h, v: s.length ? Math.round(ok.length / s.length * 100) : null, n: s.length, ok: ok.length, ttf: median(ok.map(x => x.ttf)) }; }),
       { color: 'var(--s4)', max: 100, yfmt: v => v + '%', empty: 'No position frames in this period.', tip: d => d.n ? [`${d.v}% got a fix (${d.ok} of ${d.n})`, d.ok ? `median time to fix ${d.ttf} s` : 'no fixes'] : ['No searches'] });
@@ -816,7 +819,7 @@
       if (f.type === 'position') searches.push({ h: hourS(f.time - 14 * 60), ok: f.d.fix === 'FIX' || f.d.fix === 'FIX_POOR', ttf: f.d.ttf_s });
       if ((f.type === 'position' || f.type === 'start-up') && f.d.position && (f.d.fix === 'FIX' || f.d.fix === 'FIX_POOR')) {
         const t = decT(f, f.type === 'position' ? f.d.fix_time : f.d.sent) ?? f.time, h = hourS(t);
-        fixes.push({ lat: f.d.position[0], lon: f.d.position[1], t, h, w: winOf(h).key, poor: f.d.fix === 'FIX_POOR', hdop: f.type === 'position' ? f.d.hdop : null, ttf: f.d.ttf_s, startup: f.type === 'start-up' });
+        fixes.push({ lat: f.d.position[0], lon: f.d.position[1], t, h, w: winOf(h).key, poor: f.d.fix === 'FIX_POOR', hdop: f.type === 'position' && accM(f) === undefined ? f.d.hdop : null, acc: accM(f) ?? null, ttf: f.d.ttf_s, startup: f.type === 'start-up' });
       }
     });
     fixes.sort((a, b) => a.t - b.t);
@@ -825,8 +828,8 @@
     fixes.forEach(p => {
       const c = p.lat.toFixed(3) + ', ' + p.lon.toFixed(3);
       const k = c + '|' + p.w;
-      const a = pts.get(k) || { lat: 0, lon: 0, n: 0, w: p.w, last: 0, hd: [], tt: [] };
-      a.lat += p.lat; a.lon += p.lon; a.n++; a.last = Math.max(a.last, p.t); if (p.hdop !== null) a.hd.push(p.hdop); a.tt.push(p.ttf); pts.set(k, a);
+      const a = pts.get(k) || { lat: 0, lon: 0, n: 0, w: p.w, last: 0, hd: [], am: [], tt: [] };
+      a.lat += p.lat; a.lon += p.lon; a.n++; a.last = Math.max(a.last, p.t); if (p.hdop !== null) a.hd.push(p.hdop); if (p.acc !== null) a.am.push(p.acc); a.tt.push(p.ttf); pts.set(k, a);
       const b = cells.get(c) || { cell: c, lat: 0, lon: 0, n: 0, first: p.t, last: p.t };
       b.lat += p.lat; b.lon += p.lon; b.n++; b.first = Math.min(b.first, p.t); b.last = Math.max(b.last, p.t); cells.set(c, b);
     });
@@ -922,7 +925,7 @@
     const rN = d3.scaleSqrt([1, d3.max(B.dots, d => d.n) || 1], [4, 12]);
     B.dots.slice().sort((a, b) => b.n - a.n).forEach(d => {
       L.circleMarker([d.lat, d.lon], { radius: rN(d.n), color: '#ffffff', weight: 1, fillColor: cssColor(winColor(d.w)), fillOpacity: 0.85 })
-        .bindTooltip(`<b>${esc(d.w)}</b> · ${d.lat.toFixed(5)}, ${d.lon.toFixed(5)}<br>${d.n} fix${d.n === 1 ? '' : 'es'} here · last ${esc(sast(d.last))} SAST${d.hd.length ? `<br>HDOP avg ${(d3.mean(d.hd)).toFixed(1)}` : ''} · TTF avg ${Math.round(d3.mean(d.tt))} s`, { direction: 'top', offset: [0, -4] })
+        .bindTooltip(`<b>${esc(d.w)}</b> · ${d.lat.toFixed(5)}, ${d.lon.toFixed(5)}<br>${d.n} fix${d.n === 1 ? '' : 'es'} here · last ${esc(sast(d.last))} SAST${d.am.length ? `<br>accuracy avg ±${Math.round(d3.mean(d.am))} m` : ''}${d.hd.length ? `<br>HDOP avg ${(d3.mean(d.hd)).toFixed(1)} (before 0.8.12)` : ''} · TTF avg ${Math.round(d3.mean(d.tt))} s`, { direction: 'top', offset: [0, -4] })
         .addTo(lay);
     });
     const last = B.fixes[B.fixes.length - 1];
@@ -1010,7 +1013,7 @@
   function summary(f) {
     const d = f.d; if (!d) return 'Not a 12-byte Custos frame';
     if (f.recovered) return `Recovered (received ${sast(f.receivedAt).slice(5)}${f.timeKnown ? '' : ', first sent time not known'}) · ` + summary({ ...f, recovered: false });
-    if (d.type === 'position') return `${FIXTXT[d.fix]}${d.position ? ` · ${d.position[0].toFixed(5)}, ${d.position[1].toFixed(5)}` : ' · no position yet'}${d.fix === 'FIX' || d.fix === 'FIX_POOR' ? ` · HDOP ${d.hdop}, ${d.ttf_s} s` : ''}${d.battery_mv !== undefined ? ` · supply ≈${vfmt(d.battery_mv)} V` : ''} · activity ${d.act_median}/${d.act_max}${actOld(f) ? ' (old scale)' : ''} · ${d.mortality}`;
+    if (d.type === 'position') return `${FIXTXT[d.fix]}${d.position ? ` · ${d.position[0].toFixed(5)}, ${d.position[1].toFixed(5)}` : ' · no position yet'}${d.fix === 'FIX' || d.fix === 'FIX_POOR' ? ` · ${gpsQ(f)}, ${d.ttf_s} s` : ''}${d.battery_mv !== undefined ? ` · supply ≈${vfmt(d.battery_mv)} V` : ''} · activity ${d.act_median}/${d.act_max}${actOld(f) ? ' (old scale)' : ''} · ${d.mortality}`;
     if (d.type === 'acc') return `activity ${d.act_median.map(a => a === null ? '–' : a).join(' ')}${actOld(f) ? ' (old scale)' : ''} · pitch ${d.pitch_min_deg.map((a, i) => a === null ? '–' : `${a}…${d.pitch_max_deg[i]}°`).join(' ')} · ${d.turns}${d.layout === 2 && d.turns === 6 ? '+' : ''} turns`;
     if (d.type === 'health') return `supply ${vfmt(d.supply_mv)} V (low ${vfmt(d.supply_min_mv)}) · level ${d.level} · ${d.temp_c} °C · ${d.errors} event${d.errors === 1 ? '' : 's'}${d.errors ? ` (last ${d.last_error}: ${EV[d.last_error] || 'unknown'})` : ''} · GPS ${missTxt(f)} · ${d.mortality}`;
     return `${d.reason} · ${FIXTXT[d.fix]}${d.position ? ` · ${d.position[0].toFixed(5)}, ${d.position[1].toFixed(5)}` : ''} · supply ≈${vfmt(d.battery_mv)} V · firmware ${d.version || d.firmware}, settings ${d.config}${d.boots !== undefined ? ` · start-up ${d.boots}` : ''}`;
@@ -1423,7 +1426,7 @@
   // Settings come from the tag's CONFIG.TXT on the downlink server (dlCfg), with setting downlinks that
   // reached the tag since then applied (dlChangedSince); state comes from the newest frames.
   const INFO_SECTIONS = [['general', 'General'], ['gps', 'GPS'], ['acc', 'Accelerometer'], ['sd', 'SD card'], ['bluetooth', 'Bluetooth'], ['mortality', 'Mortality']];
-  const INFO_LABELS = { 'gps.hdop': 'Fix accepted at HDOP (up to X from Y s on)', 'gps.systems': 'Satellite systems', 'acc.hz': 'Rate' };
+  const INFO_LABELS = { 'gps.hacc': 'Fix accepted at accuracy (up to X m from Y s on)', 'gps.settle_s': 'Then on for a better fix, up to (s)', 'gps.hacc_good': '...unless accuracy reaches (m)', 'gps.hdop': 'Fix accepted at HDOP (only if the GPS gives no accuracy)', 'gps.systems': 'Satellite systems', 'acc.hz': 'Rate' };
   const INFO_LEVEL_KEYS = [['min_mv', 'From (PMIC)', 'mV'], ['gps', 'GPS', ''], ['acc', 'Accelerometer', ''], ['sd', 'SD write', ''], ['sigfox', 'Sigfox frames', ''], ['ble', 'Bluetooth', '']];
   const infoOn = () => location.hash === '#info';
   function infoShow() {
@@ -1509,7 +1512,7 @@
   // and opened here with the same password); one row per frame as received, resends included.
   const CSV_FIRST = ['received_sast', 'received_utc', 'seq', 'type', 'resent', 'first_sent_sast', 'frame_time_sast', 'raw_hex',
     'rssi_dbm', 'snr_db', 'station'];
-  const CSV_ORDER = ['fix', 'lat', 'lon', 'hdop', 'ttf_s', 'act_median', 'act_max', 'activity_scale', 'mortality', 'still_min_at_least',
+  const CSV_ORDER = ['fix', 'lat', 'lon', 'accuracy_m', 'hdop', 'ttf_s', 'act_median', 'act_max', 'activity_scale', 'mortality', 'still_min_at_least',
     'pitch_min_deg', 'pitch_max_deg', 'roll_deg', 'turns', 'supply_mv', 'supply_min_mv', 'level', 'temp_c', 'tests',
     'errors', 'last_error', 'days_waiting', 'last_sd', 'days_since_sd', 'sd_free_pct', 'gps_misses', 'restarts',
     'visits', 'reason', 'battery_mv', 'version', 'firmware', 'config', 'boots', 'layout'];
@@ -1542,6 +1545,11 @@
           if (k === 'position') { r.lat = v ? v[0] : ''; r.lon = v ? v[1] : ''; continue; }
           r[k] = csvValue(k, v);
           if (!CSV_ORDER.includes(k)) extra.add(k);
+        }
+        if (d.type === 'position' && CustosFrames.gpsAccFor(TAG, sentT)) {   // 0.8.12: accuracy, not HDOP
+          const m = CustosFrames.ACC_M[d.hdop];
+          r.accuracy_m = m === null ? 'not known' : `up to ${m}`;
+          r.hdop = '';
         }
       }
       rows.push(r);

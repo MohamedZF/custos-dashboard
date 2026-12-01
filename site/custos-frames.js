@@ -26,6 +26,15 @@
     '3B4D873': 1796125265,   // V12.1, 2026-12-01 11:41:05 UTC, flashed with 0.8.11
     '3B4B171': Infinity,     // V12.2, still on 0.8.7
   };
+  // GPS accuracy. From firmware 0.8.12 the position frame's 3 HDOP bits carry the fix's accuracy class
+  // instead (the module's own estimate, hAcc, which picks the fix from 0.8.8): up to 2, 3, 5, 8, 12, 20,
+  // 50 m; 7 = not known. Accuracy from this time (Unix seconds, when first sent); tags not listed send it.
+  const ACC_M = [2, 3, 5, 8, 12, 20, 50, null];
+  const ACC_FROM = {
+    '3B4D873': 1796125966,   // V12.1, 2026-12-01 11:52:46 UTC, flashed with 0.8.12
+    '3B4B171': Infinity,     // V12.2, still on 0.8.7
+  };
+  const gpsAccFor = (device, time) => { const t = ACC_FROM[String(device || '').toUpperCase()]; return t === undefined || time >= t; };
   const actScaleFor = (device, time) => { const t = ACT2_FROM[String(device || '').toUpperCase()]; return t === undefined || time >= t ? 2 : 1; };
   const FIX = ["FIX", "FIX_POOR", "NO_FIX", "NO_SKY"];
   const TESTS = ["GPS", "SD", "acc", "flash", "LSM", "PMIC"];
@@ -204,5 +213,5 @@
     for (let i = 0; i < h.length; i += 2) out.push(parseInt(h.slice(i, i + 2), 16));
     return out;
   }
-  return { decode, decode1, decode2, layoutFor, actScaleFor, hexToBytes, FIX, TESTS };
+  return { decode, decode1, decode2, layoutFor, actScaleFor, gpsAccFor, ACC_M, hexToBytes, FIX, TESTS };
 });
