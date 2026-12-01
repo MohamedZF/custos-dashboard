@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 // Adds Sigfox frames to the encrypted frame store: one from the backend's callback (a GitHub
 // repository_dispatch), or a list given by hand (workflow_dispatch, for frames the callback missed).
-// Store: FRAMES_DIR/<ID>.enc.json = { device, frames: [{ time, seq, data, rssi, snr, station }] }.
+// Store: FRAMES_DIR/<ID>/<YYYY-MM>.enc.json (UTC month of the frame) = { device, month, frames: [{ time,
+// seq, data, rssi, snr, station }] }, kept for good. A tag's old single file FRAMES_DIR/<ID>.enc.json
+// (before 1 Dec 2026, which kept 62 days) is split into months the next time a frame of that tag arrives.
 // Env: PAYLOAD (the dispatch's client_payload, or a JSON list of frames like it), SITE_PASSWORD, FRAMES_DIR (default _frames/frames).
 // Frames from devices not in sigfox_tags.txt are ignored; repeats of a frame are stored once.
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { encrypt, decrypt, sigfoxTags, normId } from './sitecrypto.mjs';
 
-const KEEP_DAYS = 62;
 const OUT = process.env.FRAMES_DIR || '_frames/frames';
 const PASSWORD = process.env.SITE_PASSWORD || '';
 function fail(msg) { console.error('ERROR: ' + msg); if (process.env.GITHUB_ACTIONS) console.log('::error::' + msg); process.exit(1); }
@@ -37,21 +38,44 @@ for (const q of list) {
   byDev.get(dev).push(f);
 }
 
-const cut = Date.now() / 1000 - KEEP_DAYS * 86400;
-await mkdir(OUT, { recursive: true });
+const monthOf = t => new Date(t * 1000).toISOString().slice(0, 7);
+async function openStore(file, dev) {
+  try { return await decrypt(await readFile(file, 'utf8'), PASSWORD); }
+  catch (e) { if (e.code !== 'ENOENT') fail(`Could not open ${file} (has SITE_PASSWORD changed?): ${e.message}`); }
+  return null;
+}
 for (const [dev, frames] of byDev) {
-  const file = join(OUT, `${dev}.enc.json`);
-  let store = { device: dev, frames: [] };
-  try { store = await decrypt(await readFile(file, 'utf8'), PASSWORD); }
-  catch (e) { if (e.code !== 'ENOENT') fail(`Could not open the stored frames for ${dev} (has SITE_PASSWORD changed?): ${e.message}`); }
-  let added = 0;
-  for (const f of frames) {
-    if (store.frames.some(x => x.time === f.time && x.seq === f.seq)) { console.log(`${dev}: frame seq ${f.seq} already stored`); continue; }
-    store.frames.push(f); added++;
-    console.log(`${dev}: stored frame seq ${f.seq} at ${new Date(f.time * 1000).toISOString()} (${f.data || 'no data'})`);
+  const dir = join(OUT, dev);
+  await mkdir(dir, { recursive: true });
+  // The old single file: its frames go into the month files with the new ones
+  const legacyFile = join(OUT, `${dev}.enc.json`);
+  const legacy = await openStore(legacyFile, dev);
+  const incoming = [...(legacy?.frames || []), ...frames.map(f => ({ ...f, isNew: true }))];
+  const byMonth = new Map();
+  for (const f of incoming) {
+    const m = monthOf(f.time);
+    if (!byMonth.has(m)) byMonth.set(m, []);
+    byMonth.get(m).push(f);
   }
-  if (!added) continue;
-  store.frames = store.frames.filter(x => x.time >= cut).sort((a, b) => a.time - b.time);
-  await writeFile(file, await encrypt(store, PASSWORD));
-  console.log(`${dev}: ${store.frames.length} frames kept`);
+  for (const [month, list] of byMonth) {
+    const file = join(dir, `${month}.enc.json`);
+    const store = (await openStore(file, dev)) || { device: dev, month, frames: [] };
+    let added = 0;
+    for (const { isNew, ...f } of list) {
+      if (store.frames.some(x => x.time === f.time && x.seq === f.seq)) {
+        if (isNew) console.log(`${dev}: frame seq ${f.seq} already stored`);
+        continue;
+      }
+      store.frames.push(f); added++;
+      if (isNew) console.log(`${dev}: stored frame seq ${f.seq} at ${new Date(f.time * 1000).toISOString()} (${f.data || 'no data'})`);
+    }
+    if (!added) continue;
+    store.frames.sort((a, b) => a.time - b.time);
+    await writeFile(file, await encrypt(store, PASSWORD));
+    console.log(`${dev}: ${month} has ${store.frames.length} frames`);
+  }
+  if (legacy) {
+    await unlink(legacyFile);
+    console.log(`${dev}: the old single file (${legacy.frames.length} frames) is now split into months`);
+  }
 }

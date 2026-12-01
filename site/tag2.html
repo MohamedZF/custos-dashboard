@@ -344,6 +344,14 @@
   <div class="lx-card"><h3>Missing frames</h3><p class="lx-note">Every frame the tag sent in this period that Sigfox did not deliver (a gap in the sequence numbers), and where it is in being recovered. Times SAST.</p>
     <div class="lx-legend"><label>Show <select id="miss-filter"><option value="all">all</option><option value="open">not recovered yet</option></select></label><span id="miss-sum"></span></div>
     <div class="lx-tbl-wrap" style="max-height:24rem"><table class="lx-tbl" id="missing"></table></div></div>
+  <div class="lx-card"><h3>Download the frames</h3>
+    <p class="lx-note">Every Sigfox frame the tag sent, as a CSV file: one row per frame received, with the time (SAST and UTC), sequence number, raw hex, signal and every decoded value. Frames are kept for good.</p>
+    <div class="lx-legend" style="flex-wrap:wrap;gap:8px 14px">
+      <label>Frames <select id="dl-csv-range"><option value="view">in this period</option><option value="all">all</option><option value="dates">between dates</option></select></label>
+      <span id="dl-csv-dates" hidden><label>from <input type="date" id="dl-csv-from"></label> <label>to <input type="date" id="dl-csv-to"></label></span>
+      <button type="button" id="dl-csv-go">Download CSV</button>
+      <span id="dl-csv-msg" class="lx-muted"></span>
+    </div></div>
   <div class="lx-card"><p class="lx-note" style="margin-top:0">Every frame in this period, newest first, decoded.</p>
     <div class="lx-tbl-wrap"><table class="lx-tbl" id="log"></table></div></div>
 
@@ -1495,7 +1503,93 @@
     $('range-empty').hidden = F.length > 0;
     renderKpis(F); renderPower(); renderHealth(F); renderActivity(F); renderBehaviour(F); renderGps(F); renderLink(F); renderSlots(F); renderMissing(F); renderLog(F); status(); if (dlQ || dlS) dlRender(); renderInfo();
   }
+  // ---------- download: every frame received, decoded, as CSV ----------
+  // The months come from the archive (data/archive/<ID>/<YYYY-MM>.enc.json, encrypted like the rest
+  // and opened here with the same password); one row per frame as received, resends included.
+  const CSV_FIRST = ['received_sast', 'received_utc', 'seq', 'type', 'resent', 'first_sent_sast', 'frame_time_sast', 'raw_hex',
+    'rssi_dbm', 'snr_db', 'station'];
+  const CSV_ORDER = ['fix', 'lat', 'lon', 'hdop', 'ttf_s', 'act_median', 'act_max', 'mortality', 'still_min_at_least',
+    'pitch_min_deg', 'pitch_max_deg', 'roll_deg', 'turns', 'supply_mv', 'supply_min_mv', 'level', 'temp_c', 'tests',
+    'errors', 'last_error', 'days_waiting', 'last_sd', 'days_since_sd', 'sd_free_pct', 'gps_misses', 'restarts',
+    'visits', 'reason', 'battery_mv', 'version', 'firmware', 'config', 'boots', 'layout'];
+  const utcText = t => new Date(t * 1000).toISOString().slice(0, 19).replace('T', ' ');
+  const sastSec = t => new Date(t * 1000 + 2 * 3600e3).toISOString().slice(0, 19).replace('T', ' ');
+  const csvCell = v => { const x = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; };
+  function csvValue(k, v) {
+    if (v === null || v === undefined) return '';
+    if (k === 'tests' && typeof v === 'object') return Object.entries(v).map(([n, ok]) => `${n} ${ok ? 'ok' : 'FAIL'}`).join('; ');
+    if (Array.isArray(v)) return v.map(x => (x === null ? '' : x)).join('; ');
+    if (typeof v === 'object') return JSON.stringify(v);
+    return v;
+  }
+  function csvRows(frames) {
+    const rows = [], extra = new Set();
+    for (const f of [...frames].sort((a, b) => a.time - b.time)) {
+      let d = null;
+      try { if (f.data && f.data.length === 24) d = CustosFrames.decode(CustosFrames.hexToBytes(f.data), CustosFrames.layoutFor(TAG, f.time)); } catch (e) {}
+      const r = { received_sast: sastSec(f.time), received_utc: utcText(f.time), seq: f.seq, type: d ? d.type : 'unknown',
+        resent: d && d.resent ? 'yes' : '', raw_hex: f.data || '', rssi_dbm: f.rssi ?? '', snr_db: f.snr ?? '', station: f.station || '' };
+      if (d) {
+        const ft = d.fix_time || d.hour_end || d.cycle_end || d.sent;
+        const tt = ft ? decT({ ...f, d }, ft) : null;
+        if (tt !== null && tt !== undefined) r.frame_time_sast = sast(tt);
+        if (d.resent) { const t = sentAt({ ...f, d, type: d.type }); if (t !== null) r.first_sent_sast = sast(t); }
+        for (const [k, v] of Object.entries(d)) {
+          if (['type', 'resent', 'fix_time', 'hour_end', 'cycle_end', 'sent'].includes(k)) continue;
+          if (k === 'position') { r.lat = v ? v[0] : ''; r.lon = v ? v[1] : ''; continue; }
+          r[k] = csvValue(k, v);
+          if (!CSV_ORDER.includes(k)) extra.add(k);
+        }
+      }
+      rows.push(r);
+    }
+    const cols = [...CSV_FIRST, ...CSV_ORDER, ...[...extra].sort()];
+    return [cols.join(','), ...rows.map(r => cols.map(c => csvCell(r[c])).join(','))].join('\r\n') + '\r\n';
+  }
+  async function csvDownload() {
+    const msg = $('dl-csv-msg'), btn = $('dl-csv-go'), mode = $('dl-csv-range').value;
+    let from = -Infinity, to = Infinity, label = 'all';
+    if (mode === 'view') { from = Date.now() / 1000 - RANGES[range] * 3600; label = range; }
+    if (mode === 'dates') {
+      const a = $('dl-csv-from').value, b = $('dl-csv-to').value;
+      if (!a || !b) { msg.textContent = 'Choose both dates.'; return; }
+      from = Date.parse(a + 'T00:00:00+02:00') / 1000; to = Date.parse(b + 'T23:59:59+02:00') / 1000;
+      if (to < from) { msg.textContent = 'The first date is after the second.'; return; }
+      label = `${a}_to_${b}`;
+    }
+    const months = (meta && meta.months) || [];
+    const want = months.filter(m => m === 'all' || from === -Infinity ||
+      (Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 1) / 1000 > from && Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1, 1) / 1000 <= to));
+    btn.disabled = true;
+    try {
+      let frames = [];
+      if (!want.length) frames = (lastPayloadFrames || []);
+      for (let i = 0; i < want.length; i++) {
+        msg.textContent = `Opening ${want[i] === 'all' ? 'the stored frames' : want[i]} (${i + 1} of ${want.length})...`;
+        const p = await CustosLock.open(await CustosLock.fetchBundle(`data/archive/${TAG}/${want[i]}.enc.json`));
+        if (!p) throw new Error('the password did not open it');
+        frames.push(...(p.frames || []));
+      }
+      const seen = new Set();
+      frames = frames.filter(f => f.time >= from && f.time <= to).filter(f => { const k = f.time + ':' + f.seq; if (seen.has(k)) return false; seen.add(k); return true; });
+      if (!frames.length) { msg.textContent = 'No frames in that period.'; return; }
+      const blob = new Blob([csvRows(frames)], { type: 'text/csv' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${(meta.name || TAG).replace(/[^\w.-]+/g, '_')}_${TAG}_frames_${label}.csv`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      msg.textContent = `${frames.length} frames downloaded.`;
+    } catch (e) {
+      msg.textContent = 'The download did not work: ' + (e.status === 404 ? 'the archive is not published yet (it comes with the next dashboard update).' : e.message);
+    } finally { btn.disabled = false; }
+  }
+  let lastPayloadFrames = [];
+  $('dl-csv-range').addEventListener('change', e => { $('dl-csv-dates').hidden = e.target.value !== 'dates'; });
+  $('dl-csv-go').addEventListener('click', csvDownload);
+
   function apply(payload, bundle) {
+    lastPayloadFrames = payload.frames || [];
     meta = payload.meta; lastIv = bundle.iv; all = prepare(payload.frames || []);
     $('name').textContent = meta.name; document.title = meta.name;
     $('take').textContent = `Custos V12 tag, Sigfox ${meta.device}. Every frame reaches this page a few minutes after the Sigfox backend receives it. Times are SAST.`;

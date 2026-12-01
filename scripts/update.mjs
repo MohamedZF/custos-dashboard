@@ -3,7 +3,7 @@
 // Custos V12 tags in sigfox_tags.txt from the frame store that the Sigfox callback fills (store-frame.mjs).
 // Env: FIELD_SIGNAL_PASSCODE, SITE_PASSWORD (required), FIELD_SIGNAL_URL, TAGS, OUT_DIR, FRAMES_DIR
 // TAGS lists the tags to publish, one per line or separated by ';', as  DEVICE_ID=Display name
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, readdir, copyFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { webcrypto as wc } from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -229,13 +229,35 @@ for (const tag of TAGS) {
 // Custos V12 tags: frames from the Sigfox callback store. The page decodes the frames itself
 // (site/custos-frames.js); the homepage card gets its figures from here.
 for (const tag of await sigfoxTags()) {
-  let store = null;
-  try { store = await decryptStore(await readFile(join(FRAMES_DIR, `${tag.id}.enc.json`), 'utf8'), SITE_PASSWORD); }
-  catch (e) {
-    if (e.code !== 'ENOENT') { const m = `${tag.name} (${tag.id}): stored frames could not be opened (SITE_PASSWORD changed?): ${e.message}`; console.log(process.env.GITHUB_ACTIONS ? '::warning::' + m : 'WARNING: ' + m); }
-  }
+  // The store: one file per UTC month (FRAMES_DIR/<ID>/<YYYY-MM>.enc.json), or the old single file.
+  // Every month is published as it is (still encrypted) for the page's download; the page itself
+  // gets the last DAYS days.
+  const warn = m => console.log(process.env.GITHUB_ACTIONS ? '::warning::' + m : 'WARNING: ' + m);
+  const open = async file => {
+    try { return await decryptStore(await readFile(file, 'utf8'), SITE_PASSWORD); }
+    catch (e) { if (e.code !== 'ENOENT') warn(`${tag.name} (${tag.id}): ${file} could not be opened (SITE_PASSWORD changed?): ${e.message}`); return null; }
+  };
   const cut = now / 1000 - DAYS * 86400;
-  const fr = (store?.frames || []).filter(f => f.time >= cut).sort((a, b) => a.time - b.time);
+  const cutMonth = new Date(cut * 1000).toISOString().slice(0, 7);
+  let months = [];
+  try { months = (await readdir(join(FRAMES_DIR, tag.id))).filter(n => /^\d{4}-\d\d\.enc\.json$/.test(n)).map(n => n.slice(0, 7)).sort(); }
+  catch (e) { if (e.code !== 'ENOENT') throw e; }
+  const archive = join(OUT, 'archive', tag.id);
+  await mkdir(archive, { recursive: true });
+  let raw = [];
+  for (const m of months) {
+    await copyFile(join(FRAMES_DIR, tag.id, `${m}.enc.json`), join(archive, `${m}.enc.json`));
+    if (m >= cutMonth) raw.push(...((await open(join(FRAMES_DIR, tag.id, `${m}.enc.json`)))?.frames || []));
+  }
+  const legacy = await open(join(FRAMES_DIR, `${tag.id}.enc.json`));
+  if (legacy) {   // not split into months yet: publish it as one archive file
+    await copyFile(join(FRAMES_DIR, `${tag.id}.enc.json`), join(archive, 'all.enc.json'));
+    raw.push(...legacy.frames);
+    months.push('all');
+  }
+  const seen = new Set();
+  raw = raw.filter(f => { const k = f.time + ':' + f.seq; if (seen.has(k)) return false; seen.add(k); return true; });
+  const fr = raw.filter(f => f.time >= cut).sort((a, b) => a.time - b.time);
   if (!fr.length) { console.log(`${tag.name} (${tag.id}): no Sigfox frames in the last ${DAYS} days`); index.push({ id: tag.id, name: tag.name, kind: 'v2', messages: 0 }); continue; }
   const sast = t => new Date(t * 1000 + 2 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
   const dec = fr.map(f => ({ f, d: f.data && f.data.length === 24 ? CF.decode(CF.hexToBytes(f.data), CF.layoutFor(tag.id, f.time)) : null }));
@@ -250,7 +272,7 @@ for (const tag of await sigfoxTags()) {
   index.push({ id: tag.id, name: tag.name, kind: 'v2', messages: fr.length, first_message_sast: sast(first.time), last_message_sast: sast(last.time),
     last_message_utc: new Date(last.time * 1000).toISOString(), delivery_pct: Math.round(Math.min(1, fr.length / expected) * 1000) / 10,
     battery_v_latest: mv === null ? '' : Math.round(mv / 10) / 100, gps_fixes: fixes, temp_c_latest: h ? h.temp_c : '', msgs_with_activity: '' });
-  const meta = { generatedAt, device: tag.id, name: tag.name, kind: 'v2', lastMessageSast: sast(last.time), days: DAYS };
+  const meta = { generatedAt, device: tag.id, name: tag.name, kind: 'v2', lastMessageSast: sast(last.time), days: DAYS, months };
   await writeFile(join(OUT, `tag-${tag.id}.enc.json`), await encrypt({ meta, frames: fr }));
   console.log(`${tag.name} (${tag.id}): ${fr.length} Sigfox frames in ${DAYS} days; last ${sast(last.time)} SAST`);
 }
