@@ -53,7 +53,7 @@
 #dash-root .lx-chip { display: inline-block; font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; border: 1px solid currentColor; border-radius: 4px; padding: 0 6px; white-space: nowrap; }
 #dash-root #slots tr.st-bad .slot-st { color: var(--color-bad); font-weight: 600; } #dash-root #slots tr.st-rec .slot-st { color: var(--color-warn); font-weight: 600; } #dash-root #slots tr.st-none td { color: var(--color-fg-muted); } #dash-root .lx-utc { border-left: 3px solid var(--color-warn); padding-left: 8px; } #dash-root #slots tr.st-unsched td { color: var(--color-fg-muted); font-style: italic; background: color-mix(in srgb, var(--color-fg-muted) 6%, transparent); } #dash-root .lx-muted { color: var(--color-fg-muted); }
 #dash-root #missing tr.st-ok .slot-st { color: var(--color-ok); font-weight: 600; } #dash-root #missing tr.st-rec .slot-st { color: var(--color-warn); font-weight: 600; } #dash-root #missing tr.st-bad .slot-st { color: var(--color-bad); font-weight: 600; }
-#dash-root .ty-position { color: var(--s4); } #dash-root .ty-acc { color: var(--s1); } #dash-root .ty-health { color: var(--s3); } #dash-root .ty-start-up { color: var(--s6); } #dash-root .ty-other { color: var(--color-fg-muted); }
+#dash-root .ty-position { color: var(--s4); } #dash-root .ty-acc { color: var(--s1); } #dash-root .ty-health { color: var(--s3); } #dash-root .ty-start-up { color: var(--s6); } #dash-root .ty-mortality { color: var(--s5); font-weight: 700; } #dash-root .ty-other { color: var(--color-fg-muted); }
 #dash-root .lx-tests { display: flex; flex-wrap: wrap; gap: 6px; }
 #dash-root .lx-test { font-size: var(--cds-font-size-caption); border-radius: 4px; padding: 2px 8px; border: 1px solid var(--color-border-line); }
 #dash-root .lx-test.ok { color: var(--color-ok); } #dash-root .lx-test.bad { color: var(--color-bad); border-color: var(--color-bad); }
@@ -365,7 +365,7 @@
   const REFRESH_MS = 60 * 1000;
   const RANGES = { '24h': 24, '7d': 7 * 24, '30d': 30 * 24 };
   const LEVELS = ['full', 'no_sd', 'reduced', 'survival', 'hold'];
-  const TYPE = { position: 'Position', acc: 'Activity', health: 'Health', 'start-up': 'Start-up' };
+  const TYPE = { position: 'Position', acc: 'Activity', health: 'Health', 'start-up': 'Start-up', mortality: 'Mortality' };
   const FIXTXT = { FIX: 'Fix', FIX_POOR: 'Poor fix', NO_FIX: 'No fix (timed out)', NO_SKY: 'No satellites heard' };
   const EV = {1:'No supply reading from the PMIC',2:'Started after a power loss or brown-out',3:'Step skipped, supply below its limit',4:'Down to the last power level',5:'Power level changed',6:'Charger found on / unreadable',8:'Nothing from the GPS in a search',9:'No satellite heard, search cut short',10:'GPS search timed out',11:'Poor fix taken',12:'Clock more than 2 s out at a resync',13:'GPS settings not readable / not taken',14:'GPS back-off: cycles skipped after misses',15:'Clock set from the GPS',16:'IMU does not answer',17:'IMU FIFO reads failed',18:'Accelerometer reading too short',19:'Implausible accelerometer reading',20:'Accelerometer readings dropped, queue full',21:'IMU restarted after failing',22:'Mortality: no movement',24:'SPI flash write failed',25:'Damaged flash records skipped',26:'Flash log wrapped before the SD write',27:'RRAM store failed',32:'LSM does not answer',33:'SD card not found',34:'SD write failed',35:'SD card nearly full',36:'LSM was busy',37:'Daily SD write finished',38:'LSM reset through NRST',39:'SD read-back mismatch',40:'Sigfox send error',41:'No reply from the LSM after a frame',42:'Frame skipped, supply too low',43:'Downlink carried out',44:'Downlink not carried out',45:'Downlink asked for, none came',46:'Recovery mode',48:'Bluetooth visit ended (idle)',49:'Bluetooth connection dropped',50:'CONFIG.TXT upload turned down',51:'Bluetooth visit started',52:'New CONFIG.TXT in use',56:'Running on the default settings',57:'Start-up done without the clock set',58:'Restarted by the watchdog',59:'Unexpected reset',60:'Start-up'};
 
@@ -596,8 +596,10 @@
       k.push(kpi('GPS sky', esc(SKY[0]), '', `last search ${esc(sast(ps.time).slice(11))}: ${esc(SKY[2])}<br>24 h: ${n(['FIX', 'FIX_POOR'])} fix · ${n(['NO_FIX'])} weak · ${n(['NO_SKY'])} no sky${h ? ` · ${esc(missTxt(h))}` : ''}`,
         SKY[1], 'from the newest position frame: fix = happy, satellites heard but no fix = so-so, no satellites (no sky) = sad'));
     }
-    const mort = mortF ? mortF.d.mortality : null;
-    k.push(kpi('Mortality check', mort ? esc(mort[0].toUpperCase() + mort.slice(1)) : '–', '', mortF ? `from the ${esc(TYPE[mortF.type].toLowerCase())} frame at ${esc(sast(mortF.time).slice(11))}` : '',
+    const mFrame = lastOf('mortality');
+    const mortNew = mFrame && (!mortF || rxTime(mFrame) >= rxTime(mortF));
+    const mort = mortNew ? 'confirmed' : mortF ? mortF.d.mortality : null;
+    k.push(kpi('Mortality check', mort ? esc(mort[0].toUpperCase() + mort.slice(1)) : '–', '', mortNew ? `<b>mortality frame</b>: confirmed ${esc(sastText(mFrame.d.confirmed || '') || sast(mFrame.time))} after ${esc(mFrame.d.still_min)} min without movement` : mortF ? `from the ${esc(TYPE[mortF.type].toLowerCase())} frame at ${esc(sast(mortF.time).slice(11))}` : '',
       !mort ? '' : mort === 'confirmed' ? 'bad' : mort === 'suspected' ? 'warn' : 'ok', 'suspected = so-so, confirmed = sad'));
     if (tstF) { const cs = clockState(), bad = Object.entries(tstF.d.tests).filter(([, v]) => !v).map(([n]) => n); if (cs && !cs.ok) bad.push('clock not synced'); const n = cs ? 7 : 6; k.push(kpi('Self-tests', bad.length ? `${n - bad.length} of ${n}` : `All ${n}`, '', bad.length ? `failed: ${esc(bad.join(', '))}` : cs ? `passed · clock synced${cs.first ? '' : ` since ${esc(sast(cs.since).slice(11))}`}` : 'passed', bad.length ? 'bad' : 'ok', 'sad if any self-test failed or the clock is not set (no GPS fix since start-up)')); }
     const dpct = dl.sent ? dl.got / dl.sent : null;
@@ -1015,6 +1017,7 @@
     if (f.recovered) return `Recovered (received ${sast(f.receivedAt).slice(5)}${f.timeKnown ? '' : ', first sent time not known'}) · ` + summary({ ...f, recovered: false });
     if (d.type === 'position') return `${FIXTXT[d.fix]}${d.position ? ` · ${d.position[0].toFixed(5)}, ${d.position[1].toFixed(5)}` : ' · no position yet'}${d.fix === 'FIX' || d.fix === 'FIX_POOR' ? ` · ${gpsQ(f)}, ${d.ttf_s} s` : ''}${d.battery_mv !== undefined ? ` · supply ≈${vfmt(d.battery_mv)} V` : ''} · activity ${d.act_median}/${d.act_max}${actOld(f) ? ' (old scale)' : ''} · ${d.mortality}`;
     if (d.type === 'acc') return `activity ${d.act_median.map(a => a === null ? '–' : a).join(' ')}${actOld(f) ? ' (old scale)' : ''} · pitch ${d.pitch_min_deg.map((a, i) => a === null ? '–' : `${a}…${d.pitch_max_deg[i]}°`).join(' ')} · ${d.turns}${d.layout === 2 && d.turns === 6 ? '+' : ''} turns`;
+    if (d.type === 'mortality') return `MORTALITY CONFIRMED ${sastText(d.confirmed || '')} · ${d.still_min} min without movement · the check saw at most ${d.check_max_mg}${d.check_max_mg === 63 ? '+' : ''} mg (breathing would show more) · last position ${d.position ? `${d.position[0].toFixed(5)}, ${d.position[1].toFixed(5)}` : 'not known'} · ${d.temp_c} °C · supply ≈${vfmt(d.battery_mv)} V`;
     if (d.type === 'health') return `supply ${vfmt(d.supply_mv)} V (low ${vfmt(d.supply_min_mv)}) · level ${d.level} · ${d.temp_c} °C · ${d.errors} event${d.errors === 1 ? '' : 's'}${d.errors ? ` (last ${d.last_error}: ${EV[d.last_error] || 'unknown'})` : ''} · GPS ${missTxt(f)} · ${d.mortality}`;
     return `${d.reason} · ${FIXTXT[d.fix]}${d.position ? ` · ${d.position[0].toFixed(5)}, ${d.position[1].toFixed(5)}` : ''} · supply ≈${vfmt(d.battery_mv)} V · firmware ${d.version || d.firmware}, settings ${d.config}${d.boots !== undefined ? ` · start-up ${d.boots}` : ''}`;
   }
@@ -1037,7 +1040,7 @@
     for (const f of F) {
       if (f.recovered && !f.timeKnown) { unplaced.push(f); continue; }
       // A start-up frame is not in the schedule: its own row at its own time, between the slots
-      if (f.type === 'start-up') { starts.push(f); continue; }
+      if (f.type === 'start-up' || f.type === 'mortality') { starts.push(f); continue; }
       const e = endOf(f.time);
       if (!by.has(e)) by.set(e, []);
       by.get(e).push(f);
@@ -1054,10 +1057,10 @@
       const cyc = fs, su = [];
       let restarted = false;
       for (; si < starts.length && starts[si].time >= start; si++) {
-        restarted = true;
-        const f = starts[si];
-        if (slotFilter === 'gaps') continue;
-        rows.push(`<tr class="st-unsched"><td style="white-space:nowrap">${esc(sast(f.time))}</td><td>Not scheduled</td><td><span class="lx-chip ty-start-up">${esc(TYPE[f.type] || 'Start-up')}</span> <span class="lx-muted">#${esc(f.seq)}</span></td><td class="slot-st">Start-up frame (sent after a restart, outside the slots)</td><td>${esc(summary(f))}</td></tr>`);
+        const f = starts[si], mo = f.type === 'mortality';
+        if (!mo) restarted = true;
+        if (slotFilter === 'gaps' && !mo) continue;
+        rows.push(`<tr class="st-unsched"><td style="white-space:nowrap">${esc(sast(f.time))}</td><td>${mo ? 'Spare slot' : 'Not scheduled'}</td><td><span class="lx-chip ty-${mo ? 'mortality' : 'start-up'}">${esc(TYPE[f.type] || 'Start-up')}</span> <span class="lx-muted">#${esc(f.seq)}</span></td><td class="slot-st">${mo ? 'Mortality confirmed: sent in a spare slot, outside the schedule' : 'Start-up frame (sent after a restart, outside the slots)'}</td><td>${esc(summary(f))}</td></tr>`);
       }
       let st, cls;
       if (cyc.some(f => !f.recovered)) { st = 'On time'; cls = 'st-ok'; nOk++; }
@@ -1092,7 +1095,7 @@
     const endOf = t => Math.round((t + 20) / SLOT_S) * SLOT_S;
     const onTime = new Set(), recSlot = new Map();
     for (const f of F) {
-      if (f.type === 'start-up') continue;
+      if (f.type === 'start-up' || f.type === 'mortality') continue;
       if (!f.recovered) onTime.add(endOf(f.time));
       else if (f.timeKnown) recSlot.set(endOf(f.time), f);
     }
@@ -1534,14 +1537,14 @@
       const r = { received_sast: sastSec(f.time), received_utc: utcText(f.time), seq: f.seq, type: d ? d.type : 'unknown',
         resent: d && d.resent ? 'yes' : '', raw_hex: f.data || '', rssi_dbm: f.rssi ?? '', snr_db: f.snr ?? '', station: f.station || '' };
       if (d) {
-        const ft = d.fix_time || d.hour_end || d.cycle_end || d.sent;
+        const ft = d.fix_time || d.hour_end || d.cycle_end || d.sent || d.confirmed;
         const tt = ft ? decT({ ...f, d }, ft) : null;
         if (tt !== null && tt !== undefined) r.frame_time_sast = sast(tt);
         let sentT = f.time;
         if (d.resent) { const t = sentAt({ ...f, d, type: d.type }); if (t !== null) { r.first_sent_sast = sast(t); sentT = t; } }
         if (d.act_median !== undefined) r.activity_scale = CustosFrames.actScaleFor(TAG, sentT) === 2 ? 'mean movement (0.8.11)' : 'old: median, turning included';
         for (const [k, v] of Object.entries(d)) {
-          if (['type', 'resent', 'fix_time', 'hour_end', 'cycle_end', 'sent'].includes(k)) continue;
+          if (['type', 'resent', 'fix_time', 'hour_end', 'cycle_end', 'sent', 'confirmed'].includes(k)) continue;
           if (k === 'position') { r.lat = v ? v[0] : ''; r.lon = v ? v[1] : ''; continue; }
           r[k] = csvValue(k, v);
           if (!CSV_ORDER.includes(k)) extra.add(k);

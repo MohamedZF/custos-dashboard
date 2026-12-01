@@ -134,6 +134,14 @@
       f.firmware = minor; f.version = `${major}.${minor}.${patch}`;
       f.config = b.take(6);
       f.boots = b.take(10);
+    } else if (kind === 7) {
+      // firmware 0.8.13: mortality confirmed, sent in a spare slot (two copies)
+      f = { type: "mortality", confirmed: when2(b) };
+      f.position = pos2(b);
+      f.still_min = b.take(10);
+      f.check_max_mg = b.take(6);          // 63 = 63 or more
+      f.temp_c = b.take(6);
+      f.battery_mv = 2700 + 100 * b.take(4);
     } else {
       f = { type: "unknown", code: kind };
     }
