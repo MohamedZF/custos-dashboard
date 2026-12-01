@@ -171,7 +171,7 @@
       <button type="button" class="lx-dl-open" id="dl-open" aria-haspopup="dialog">Downlinks<span class="lx-dl-badge" id="dl-badge" hidden></span></button>
       <a class="lx-dl-open" id="info-open" href="#info" aria-pressed="false">Settings &amp; info</a>
     </div>
-    <p class="lx-note" style="margin:6px 0 0">Graphs over time zoom: pinch, or Ctrl/⌘ + scroll; drag to move along; double-click to zoom out. The map zooms on its own.</p>
+    <p class="lx-note" style="margin:6px 0 0">Graphs over time: today's points (since midnight SAST) in full colour, earlier days faded, a dashed line at each midnight. Zoom: pinch, or Ctrl/⌘ + scroll; drag to move along; double-click to zoom out. The map zooms on its own.</p>
     <dialog class="lx-dl-dialog" id="dl-dialog" aria-labelledby="dl-title">
       <div class="lx-dl-dhead"><h2 id="dl-title">Downlinks</h2><button type="button" class="lx-dl-x" id="dl-close" aria-label="Close">✕</button></div>
       <p class="lx-note">Commands for the tag, held on the downlink server and handed to Sigfox when the tag's next downlink (D) slot frame asks for one: one per slot, at most 4 a day. The tag checks each one, saves the change and logs it with its sequence number. Anyone who has unlocked this page can queue one.</p>
@@ -481,14 +481,32 @@
       const xt = xz.ticks(Math.max(2, Math.floor(W / 110)));
       const xf = span <= 36 * 3600 ? d3.utcFormat('%H:%M') : span <= 5 * 86400 ? d3.utcFormat('%d %b %H:%M') : d3.utcFormat('%d %b');
       gx.selectAll('text').data(xt).join('text').attr('class', 'lx-tick').attr('x', d => xz(d)).attr('y', H - 6).attr('text-anchor', 'middle').text(d => xf(new Date(+d + 2 * 3600e3)));
+      // Days (SAST): a dashed line and the date at each midnight; today's points in full colour,
+      // earlier days faded so the newest stand out
+      const [d0, d1] = xz.domain().map(d => +d / 1000);
+      for (let md = (Math.floor((d0 + 7200) / 86400) + 1) * 86400 - 7200; md < d1; md += 86400) {
+        const mx = xz(new Date(md * 1000));
+        gp.append('line').attr('x1', mx).attr('x2', mx).attr('y1', m.t).attr('y2', H - m.b).attr('stroke', 'var(--color-fg-muted)').attr('stroke-dasharray', '2 3').attr('opacity', 0.6);
+        gp.append('text').attr('class', 'lx-tick').attr('x', mx + 3).attr('y', m.t + 8).text(d3.utcFormat('%a %d %b')(new Date((md + 7200) * 1000)));
+      }
+      const todayD = Math.floor((Date.now() / 1000 + 7200) / 86400), dayOf = t => Math.floor((t + 7200) / 86400);
+      const fade = p => (dayOf(p.t) === todayD ? 1 : 0.3);
       series.forEach(s => {
         const P = s.points.map(p => ({ ...p, X: xz(new Date(p.t * 1000)), Y: y(p.v) }));
         if (s.bars) {
           const bw = Math.min(40, (s.bw || 2) * k);
-          gp.append('g').selectAll('rect').data(P).join('rect').attr('x', p => p.X - bw / 2).attr('width', bw).attr('y', p => Math.min(p.Y, y(0))).attr('height', p => Math.max(1, Math.abs(y(0) - p.Y))).attr('rx', 1).attr('fill', s.color);
+          gp.append('g').selectAll('rect').data(P).join('rect').attr('x', p => p.X - bw / 2).attr('width', bw).attr('y', p => Math.min(p.Y, y(0))).attr('height', p => Math.max(1, Math.abs(y(0) - p.Y))).attr('rx', 1).attr('fill', s.color).attr('fill-opacity', fade);
         } else {
-          if (s.line && P.length > 1) gp.append('path').attr('d', d3.line().x(p => p.X).y(p => p.Y)(P)).attr('fill', 'none').attr('stroke', s.color).attr('stroke-width', 2).attr('stroke-dasharray', s.dash || null);
-          gp.append('g').selectAll('circle').data(P).join('circle').attr('cx', p => p.X).attr('cy', p => p.Y).attr('r', s.r || 3).attr('fill', s.color).attr('stroke', 'var(--color-panel)').attr('stroke-width', 1);
+          if (s.line && P.length > 1) {
+            // one stretch per day, so earlier days' lines fade too (joined across midnight)
+            const days = d3.groups(P, p => dayOf(p.t)).sort((a, b) => a[0] - b[0]);
+            days.forEach(([dd, seg], i) => {
+              const prev = i ? days[i - 1][1][days[i - 1][1].length - 1] : null;
+              const pts = prev ? [prev, ...seg] : seg;
+              if (pts.length > 1) gp.append('path').attr('d', d3.line().x(p => p.X).y(p => p.Y)(pts)).attr('fill', 'none').attr('stroke', s.color).attr('stroke-width', 2).attr('stroke-dasharray', s.dash || null).attr('stroke-opacity', dd === todayD ? 1 : 0.3);
+            });
+          }
+          gp.append('g').selectAll('circle').data(P).join('circle').attr('cx', p => p.X).attr('cy', p => p.Y).attr('r', s.r || 3).attr('fill', s.color).attr('fill-opacity', fade).attr('stroke', 'var(--color-panel)').attr('stroke-width', 1);
         }
       });
       hint.attr('opacity', k > 1.01 ? 1 : 0);
