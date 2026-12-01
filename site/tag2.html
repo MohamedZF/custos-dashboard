@@ -1429,7 +1429,7 @@
   // Settings come from the tag's CONFIG.TXT on the downlink server (dlCfg), with setting downlinks that
   // reached the tag since then applied (dlChangedSince); state comes from the newest frames.
   const INFO_SECTIONS = [['general', 'General'], ['gps', 'GPS'], ['acc', 'Accelerometer'], ['sd', 'SD card'], ['bluetooth', 'Bluetooth'], ['mortality', 'Mortality']];
-  const INFO_LABELS = { 'gps.hacc': 'Fix accepted at accuracy (up to X m from Y s on)', 'gps.settle_s': 'Then on for a better fix, up to (s)', 'gps.hacc_good': '...unless accuracy reaches (m)', 'gps.hdop': 'Fix accepted at HDOP (only if the GPS gives no accuracy)', 'gps.systems': 'Satellite systems', 'acc.hz': 'Rate' };
+  const INFO_LABELS = { 'gps.hacc': 'Fix accepted at accuracy (up to X m from Y s on)', 'gps.settle_s': 'Then on for a better fix, up to (s)', 'gps.hacc_good': '...unless accuracy reaches (m)', 'gps.hdop': 'Fix accepted at HDOP (only if the GPS gives no accuracy)', 'mortality.still_hp_mg': 'Still in the breathing check, within (mg)', 'mortality.check_min': 'Breathing check before confirming (min)', 'gps.systems': 'Satellite systems', 'acc.hz': 'Rate' };
   const INFO_LEVEL_KEYS = [['min_mv', 'From (PMIC)', 'mV'], ['gps', 'GPS', ''], ['acc', 'Accelerometer', ''], ['sd', 'SD write', ''], ['sigfox', 'Sigfox frames', ''], ['ble', 'Bluetooth', '']];
   const infoOn = () => location.hash === '#info';
   function infoShow() {
