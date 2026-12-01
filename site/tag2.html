@@ -171,6 +171,7 @@
       <button type="button" class="lx-dl-open" id="dl-open" aria-haspopup="dialog">Downlinks<span class="lx-dl-badge" id="dl-badge" hidden></span></button>
       <a class="lx-dl-open" id="info-open" href="#info" aria-pressed="false">Settings &amp; info</a>
     </div>
+    <p class="lx-note" style="margin:6px 0 0">Graphs over time zoom: pinch, or Ctrl/⌘ + scroll; drag to move along; double-click to zoom out. The map zooms on its own.</p>
     <dialog class="lx-dl-dialog" id="dl-dialog" aria-labelledby="dl-title">
       <div class="lx-dl-dhead"><h2 id="dl-title">Downlinks</h2><button type="button" class="lx-dl-x" id="dl-close" aria-label="Close">✕</button></div>
       <p class="lx-note">Commands for the tag, held on the downlink server and handed to Sigfox when the tag's next downlink (D) slot frame asks for one: one per slot, at most 4 a day. The tag checks each one, saves the change and logs it with its sequence number. Anyone who has unlocked this page can queue one.</p>
@@ -283,7 +284,7 @@
   <div class="lx-panels">
     <div class="lx-card">
       <h3>A. Daily activity profile</h3>
-      <p class="lx-note">Mean activity score (0 still to 7) of the 15-minute cycles in each hour of the day, SAST, from the activity frames: <span id="rose-n">–</span> cycles in this period.</p>
+      <p class="lx-note">Mean activity score (0 still to 7) of the 15-minute cycles in each half hour of the day, SAST, from the activity frames: <span id="rose-n">–</span> cycles in this period.</p>
       <div class="lx-chart lx-rose" id="ch-rose"></div>
     </div>
     <div class="lx-card">
@@ -449,41 +450,55 @@
   // ---------- small charts (d3) ----------
   const tip = box => { let t = box.querySelector('.lx-tip'); if (!t) { t = document.createElement('div'); t.className = 'lx-tip'; box.appendChild(t); } return t; };
   function empty(box, text) { box.innerHTML = `<div class="lx-empty">${esc(text)}</div>`; }
+  // A time chart. Zoom: pinch, or Ctrl/Cmd + scroll (plain scroll still scrolls the page), two
+  // fingers on a phone; drag to move along; double-click to go back to the whole period.
   function timeChart(box, series, opt) {
     const pts = series.flatMap(s => s.points);
     if (!pts.length) return empty(box, opt.empty || 'Nothing in this period.');
     box.innerHTML = '';
     const W = Math.max(280, box.clientWidth || 400), H = opt.height || 200, m = { l: 46, r: 12, t: 8, b: 24 };
     const from = Date.now() / 1000 - RANGES[range] * 3600, to = Date.now() / 1000;
-    const x = d3.scaleTime().domain([new Date(from * 1000), new Date(to * 1000)]).range([m.l, W - m.r]);
+    const x0 = d3.scaleTime().domain([new Date(from * 1000), new Date(to * 1000)]).range([m.l, W - m.r]);
+    let xz = x0, k = 1;
     let [lo, hi] = opt.domain || d3.extent(pts, p => p.v);
     if (!opt.domain) { const pad = Math.max((hi - lo) * 0.12, opt.minPad || 1); lo -= pad; hi += pad; }
     const y = d3.scaleLinear().domain([lo, hi]).range([H - m.b, m.t]); if (!opt.domain) y.nice(4);
     const svg = d3.select(box).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', opt.label || '');
+    const clip = 'clip-' + Math.random().toString(36).slice(2);
+    svg.append('clipPath').attr('id', clip).append('rect').attr('x', m.l).attr('y', 0).attr('width', W - m.l - m.r).attr('height', H - m.b + 1);
     svg.append('g').selectAll('line').data(y.ticks(4)).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', d => y(d)).attr('y2', d => y(d)).attr('stroke', 'var(--cds-chart-grid)');
     svg.append('g').selectAll('text').data(y.ticks(4)).join('text').attr('class', 'lx-tick').attr('x', m.l - 6).attr('y', d => y(d) + 4).attr('text-anchor', 'end').text(opt.yfmt || (d => d));
-    const xt = x.ticks(Math.max(2, Math.floor(W / 110)));
-    const xf = RANGES[range] <= 24 ? d3.utcFormat('%H:%M') : d3.utcFormat('%d %b');
-    svg.append('g').selectAll('text').data(xt).join('text').attr('class', 'lx-tick').attr('x', d => x(d)).attr('y', H - 6).attr('text-anchor', 'middle').text(d => xf(new Date(+d + 2 * 3600e3)));
     svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', H - m.b).attr('y2', H - m.b).attr('stroke', 'var(--cds-chart-axis)');
     (opt.refs || []).filter(r => r.v >= y.domain()[0] && r.v <= y.domain()[1]).forEach(r => {
       svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(r.v)).attr('y2', y(r.v)).attr('stroke', 'var(--color-fg-muted)').attr('stroke-dasharray', '4 3');
       svg.append('text').attr('class', 'lx-tick').attr('x', W - m.r).attr('y', y(r.v) - 4).attr('text-anchor', 'end').text(r.label);
     });
-    series.forEach(s => {
-      const P = s.points.map(p => ({ ...p, X: x(new Date(p.t * 1000)), Y: y(p.v) }));
-      if (s.bars) {
-        svg.append('g').selectAll('rect').data(P).join('rect').attr('x', p => p.X - (s.bw || 2) / 2).attr('width', s.bw || 2).attr('y', p => Math.min(p.Y, y(0))).attr('height', p => Math.max(1, Math.abs(y(0) - p.Y))).attr('rx', 1).attr('fill', s.color);
-      } else {
-        if (s.line && P.length > 1) svg.append('path').attr('d', d3.line().x(p => p.X).y(p => p.Y)(P)).attr('fill', 'none').attr('stroke', s.color).attr('stroke-width', 2).attr('stroke-dasharray', s.dash || null);
-        svg.append('g').selectAll('circle').data(P).join('circle').attr('cx', p => p.X).attr('cy', p => p.Y).attr('r', s.r || 3).attr('fill', s.color).attr('stroke', 'var(--color-panel)').attr('stroke-width', 1);
-      }
-    });
-    const all = series.flatMap(s => s.points.map(p => ({ ...p, s, X: x(new Date(p.t * 1000)) })));
+    const gx = svg.append('g'), gp = svg.append('g').attr('clip-path', `url(#${clip})`);
+    const hint = svg.append('text').attr('class', 'lx-tick').attr('x', W - m.r).attr('y', m.t + 8).attr('text-anchor', 'end').attr('opacity', 0).text('double-click to zoom out');
+    function draw() {
+      gx.selectAll('*').remove(); gp.selectAll('*').remove();
+      const span = (xz.domain()[1] - xz.domain()[0]) / 1000;
+      const xt = xz.ticks(Math.max(2, Math.floor(W / 110)));
+      const xf = span <= 36 * 3600 ? d3.utcFormat('%H:%M') : span <= 5 * 86400 ? d3.utcFormat('%d %b %H:%M') : d3.utcFormat('%d %b');
+      gx.selectAll('text').data(xt).join('text').attr('class', 'lx-tick').attr('x', d => xz(d)).attr('y', H - 6).attr('text-anchor', 'middle').text(d => xf(new Date(+d + 2 * 3600e3)));
+      series.forEach(s => {
+        const P = s.points.map(p => ({ ...p, X: xz(new Date(p.t * 1000)), Y: y(p.v) }));
+        if (s.bars) {
+          const bw = Math.min(40, (s.bw || 2) * k);
+          gp.append('g').selectAll('rect').data(P).join('rect').attr('x', p => p.X - bw / 2).attr('width', bw).attr('y', p => Math.min(p.Y, y(0))).attr('height', p => Math.max(1, Math.abs(y(0) - p.Y))).attr('rx', 1).attr('fill', s.color);
+        } else {
+          if (s.line && P.length > 1) gp.append('path').attr('d', d3.line().x(p => p.X).y(p => p.Y)(P)).attr('fill', 'none').attr('stroke', s.color).attr('stroke-width', 2).attr('stroke-dasharray', s.dash || null);
+          gp.append('g').selectAll('circle').data(P).join('circle').attr('cx', p => p.X).attr('cy', p => p.Y).attr('r', s.r || 3).attr('fill', s.color).attr('stroke', 'var(--color-panel)').attr('stroke-width', 1);
+        }
+      });
+      hint.attr('opacity', k > 1.01 ? 1 : 0);
+    }
+    draw();
     const t = tip(box);
     svg.append('rect').attr('x', m.l).attr('y', 0).attr('width', W - m.l - m.r).attr('height', H - m.b).attr('fill', 'transparent')
       .on('pointermove', ev => {
-        const [px] = d3.pointer(ev); const sx = px * (box.clientWidth / W);
+        const [px] = d3.pointer(ev);
+        const all = series.flatMap(s => s.points.map(p => ({ ...p, s, X: xz(new Date(p.t * 1000)) })));
         let best = null; all.forEach(p => { const dd = Math.abs(p.X - px); if (!best || dd < best.dd) best = { ...p, dd }; });
         if (!best || best.dd > 40) { t.style.display = 'none'; return; }
         const same = all.filter(p => p.t === best.t);
@@ -493,6 +508,11 @@
         t.style.left = Math.min(Math.max(0, bx + 10), box.clientWidth - t.offsetWidth) + 'px'; t.style.top = '6px';
       })
       .on('pointerleave', () => { t.style.display = 'none'; });
+    const zoom = d3.zoom().scaleExtent([1, 500]).extent([[m.l, 0], [W - m.r, H]]).translateExtent([[m.l, 0], [W - m.r, H]])
+      .filter(ev => ev.type === 'wheel' ? (ev.ctrlKey || ev.metaKey) : ev.type.startsWith('touch') ? ev.touches.length > 1 : !ev.button)
+      .on('zoom', ev => { xz = ev.transform.rescaleX(x0); k = ev.transform.k; t.style.display = 'none'; draw(); });
+    svg.call(zoom).on('dblclick.zoom', null).style('touch-action', 'pan-y')
+      .on('dblclick', () => svg.transition().duration(250).call(zoom.transform, d3.zoomIdentity));
   }
 
   // ---------- sections ----------
@@ -794,6 +814,8 @@
   const hh = h => String(h).padStart(2, '0') + ':00';
   const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
   const hourS = t => new Date(t * 1000 + 2 * 3600e3).getUTCHours();
+  const halfS = t => Math.floor(((t + 2 * 3600) % 86400 + 86400) % 86400 / 1800);   // 0-47, SAST
+  const halfText = k => `${String(Math.floor(k / 2)).padStart(2, '0')}:${k % 2 ? '30' : '00'}`;
   // A frame's own UTC time ("MM-DD HH:MM UTC", no year) as Unix seconds; the year comes from when the network got it.
   function decT(f, s) {
     const full = /^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)/.exec(s || '');
@@ -812,7 +834,7 @@
       if (!f.d) return;
       if (f.type === 'acc') {
         const end = decT(f, f.d.hour_end) ?? f.time - 40;
-        f.d.act_median.forEach((a, i) => { if (a !== null) cycles.push({ h: hourS(end - (3 - i) * 900 - 450), a }); });
+        f.d.act_median.forEach((a, i) => { if (a !== null) { const tc = end - (3 - i) * 900 - 450; cycles.push({ h: hourS(tc), hh: halfS(tc), a }); } });
         turns.push({ h: hourS(end - 1800), v: f.d.turns });
       } else if (f.type === 'health') {
         const end = decT(f, f.d.cycle_end) ?? f.time - 40, s = f.d.still_min_last_hour;
@@ -875,7 +897,7 @@
     box.innerHTML = '';
     const W = Math.max(280, box.clientWidth || 380), S = Math.min(W, 380), H = S;
     const cx = W / 2, cy = H / 2, R = S / 2 - 34;
-    const svg = d3.select(box).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H).attr('role', 'img').attr('aria-label', 'Mean activity score by hour of day');
+    const svg = d3.select(box).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H).attr('role', 'img').attr('aria-label', 'Mean activity score by half hour of the day');
     const r = d3.scaleLinear([0, Math.max(1, d3.max(rows, d => d.mean) || 1)], [0, R]).nice();
     const ticks = r.ticks(4).filter(v => v > 0);
     const g = svg.append('g').attr('transform', `translate(${cx},${cy})`);
@@ -886,12 +908,12 @@
       g.append('line').attr('x2', Math.sin(a) * R).attr('y2', -Math.cos(a) * R).attr('stroke', 'var(--cds-chart-grid)');
       g.append('text').attr('class', 'lx-tick').attr('x', Math.sin(a) * (R + 16)).attr('y', -Math.cos(a) * (R + 16)).attr('dy', '0.32em').attr('text-anchor', 'middle').text(String(h).padStart(2, '0'));
     });
-    const arc = d3.arc().innerRadius(0).outerRadius(d => r(d.mean)).cornerRadius(2).startAngle(d => (d.h - 0.45) / 24 * 2 * Math.PI).endAngle(d => (d.h + 0.45) / 24 * 2 * Math.PI);
+    const arc = d3.arc().innerRadius(0).outerRadius(d => r(d.mean)).cornerRadius(2).startAngle(d => (d.k + 0.06) / 48 * 2 * Math.PI).endAngle(d => (d.k + 0.94) / 48 * 2 * Math.PI);
     const t = tip(box);
     g.selectAll('path').data(rows.filter(d => d.n)).join('path').attr('d', arc).attr('fill', d => winColor(winOf(d.h).key)).attr('fill-opacity', 0.85)
       .on('pointerenter', function (ev, d) {
         d3.select(this).attr('fill-opacity', 1);
-        t.innerHTML = `<div class="lx-tip-h">${hh(d.h)} SAST · ${winOf(d.h).key}</div><div>Mean activity <b>${d.mean.toFixed(2)}</b> of 7</div><div>${d.n} cycles · ${d.active} with any activity</div>`;
+        t.innerHTML = `<div class="lx-tip-h">${halfText(d.k)}–${halfText((d.k + 1) % 48)} SAST · ${winOf(d.h).key}</div><div>Mean activity <b>${d.mean.toFixed(2)}</b> of 7</div><div>${d.n} cycles · ${d.active} with any activity</div>`;
         t.style.display = 'block';
         const [px, py] = d3.pointer(ev, box);
         t.style.left = Math.min(Math.max(0, px + 12), box.clientWidth - t.offsetWidth) + 'px'; t.style.top = Math.max(0, py - 10) + 'px';
@@ -977,7 +999,7 @@
 
   function renderBehaviour(F) {
     const B = behaviour(F);
-    const rows = d3.range(24).map(h => { const c = B.cycles.filter(x => x.h === h); return { h, n: c.length, active: c.filter(x => x.a > 0).length, mean: c.length ? d3.mean(c, x => x.a) : 0 }; });
+    const rows = d3.range(48).map(k => { const c = B.cycles.filter(x => x.hh === k); return { k, h: Math.floor(k / 2), n: c.length, active: c.filter(x => x.a > 0).length, mean: c.length ? d3.mean(c, x => x.a) : 0 }; });
     $('rose-n').textContent = B.cycles.length;
     drawRose($('ch-rose'), rows);
     $('bmap-n').textContent = B.fixes.length ? `All ${B.fixes.length}` : 'No';
