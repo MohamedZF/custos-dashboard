@@ -526,9 +526,14 @@
     if (q.reply === 'command') return 'downlink request: a command was sent';
     return `downlink request: ${DL_CMD_NAMES[q.reply] || q.reply} command sent${res}`;
   }
+  // Sequence numbers run in the order frames were received, so a resend counts at its arrival even
+  // when it is placed at an older slot, outside the period (it would otherwise look like a gap)
   function delivery(F) {
     const from = F.length ? Math.min(...F.map(rxTime)) : 0;
-    const R = [...F.map(f => ({ f, seq: f.seq, t: rxTime(f) })), ...dupSeqs.filter(x => x.time >= from).map(x => ({ f: null, seq: x.seq, t: x.time }))].sort((a, b) => a.t - b.t);
+    const inF = new Set(F);
+    const R = [...F, ...all.filter(f => !inF.has(f) && f.recovered && rxTime(f) >= from)].map(f => ({ f, seq: f.seq, t: rxTime(f) }));
+    R.push(...dupSeqs.filter(x => x.time >= from).map(x => ({ f: null, seq: x.seq, t: x.time })));
+    R.sort((a, b) => a.t - b.t);
     const recovered = F.filter(f => f.recovered).length;
     if (!R.length) return { got: 0, sent: 0, gaps: [], recovered };
     let sent = 1; const gaps = [];
@@ -1083,7 +1088,10 @@
     const lostS = new Set(srv('lost').map(x => Number(x.seq)));
     const askedS = new Map(srv('asked').map(x => [Number(x.seq), x]));
     const goneS = new Map(srv('gone').map(x => [Number(x.seq), x]));
-    const rows = []; let n = { waiting: 0, asked: 0, recovered: 0, gone: 0 };
+    const rows = []; let n = { waiting: 0, asked: 0, recovered: 0, gone: 0, unstored: 0 };
+    // From the first downlink request the server logged, it tracks every gap the tag leaves
+    const reqTimes = [...dlReqs.values()].map(d => d.time).filter(t => t > 0);
+    const watchFrom = dlS && reqTimes.length ? Math.min(...reqTimes) : null;
     for (const g of delivery(F).gaps) {
       const a = g.from, b = g.to, seqs = [];
       for (let k = 1; k < (b.seq - a.seq + 4096) % 4096; k++) { const s = (a.seq + k) % 4096; if (!ackSeqs.has(s)) seqs.push(s); }
@@ -1104,7 +1112,8 @@
         }
         else if (goneS.has(s)) { st = 'Gone: older than the tag keeps'; cls = 'st-bad'; n.gone++; }
         else if (lostS.has(s) || !dlS) { st = 'Queued for the next downlink slot'; cls = 'st-wait'; n.waiting++; }
-        else { st = 'Not on the server\'s list (lost before it was watching)'; cls = 'st-none'; }
+        else if (watchFrom !== null && rxTime(a) >= watchFrom) { st = 'Reached Sigfox, but not stored on the dashboard'; cls = 'st-none'; n.unstored++; det = 'the server got it, so it is not lost; it can be added from the Sigfox backend'; }
+        else { st = 'Lost before automatic resends started (cannot come back)'; cls = 'st-none'; n.gone++; }
         if (missFilter === 'open' && cls === 'st-ok') return;
         const slot = e !== null ? `${sast(e - SLOT_S)}–${sast(e).slice(11)}` : `between ${sast(rxTime(a))} and ${sast(rxTime(b)).slice(11)}`;
         const exp = e !== null ? SLOT_NAMES[slotLetter(e - SLOT_S)] || '' : 'not known';
@@ -1114,7 +1123,7 @@
     rows.sort((x, y) => y.t - x.t);
     $('missing').innerHTML = '<thead><tr><th class="lx-num">Seq</th><th>Slot</th><th>Frame</th><th>Status</th><th>Detail</th></tr></thead><tbody>' +
       (rows.slice(0, 400).map(r => r.html).join('') || `<tr><td colspan="5">${missFilter === 'open' ? 'Nothing left to recover in this period.' : 'No frames went missing in this period.'}</td></tr>`) + '</tbody>';
-    $('miss-sum').textContent = `${n.waiting} queued · ${n.asked} asked for · ${n.recovered} recovered · ${n.gone} cannot come back`;
+    $('miss-sum').textContent = `${n.waiting} queued · ${n.asked} asked for · ${n.recovered} recovered · ${n.gone} cannot come back${n.unstored ? ` · ${n.unstored} reached Sigfox but not the dashboard` : ''}`;
   }
   function renderLog(F) {
     const rows = [...F].reverse().slice(0, 400);

@@ -4,23 +4,30 @@ name: Store Sigfox frame
 #   https://api.github.com/repos/<owner>/<repo>/dispatches
 # with event_type "sigfox" (see README, "Custos V12 tags"). This stores the frame, encrypted,
 # on the frames branch, then starts "Update dashboard" so the site shows it within a few minutes.
+# "Run workflow" takes a list of frames instead (see workflow_dispatch below).
 
 on:
   repository_dispatch:
     types: [sigfox]
+  workflow_dispatch:          # frames the callback missed, added by hand from the Sigfox backend
+    inputs:
+      frames:
+        description: 'JSON list of frames: [{"device":"3B4D873","time":1796...,"seq":580,"data":"03ac...","rssi":-120,"snr":10,"station":"1234"}]'
+        required: true
 
 permissions:
   contents: write   # push to the frames branch
   actions: write    # start the dashboard update
 
-concurrency:
-  group: sigfox-frames   # one frame at a time, so none overwrites another
-  cancel-in-progress: false
+# No concurrency group: GitHub keeps only one waiting run per group and cancels the rest, which
+# lost frames when both tags and a resend arrived within seconds (30 Nov 2026). Runs go side by
+# side instead; each saves its frame on top of the newest frames branch and tries again if
+# another run pushed first.
 
 jobs:
   store:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -33,24 +40,27 @@ jobs:
         with:
           node-version: 20
 
-      - name: Store the frame
+      - name: Store the frame and save it to the frames branch
         env:
-          PAYLOAD: ${{ toJSON(github.event.client_payload) }}
+          PAYLOAD: ${{ github.event_name == 'workflow_dispatch' && inputs.frames || toJSON(github.event.client_payload) }}
           SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
           FRAMES_DIR: _frames/frames
-        run: node scripts/store-frame.mjs
-
-      - name: Save it to the frames branch
-        working-directory: _frames
-        env:
           SEQ: ${{ github.event.client_payload.seq }}
         run: |
-          git config user.name "custos-sigfox-callback"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A frames
-          if git diff --cached --quiet; then echo "Nothing new to save"; exit 0; fi
-          git commit -q -m "Sigfox frame (seq ${SEQ//[^0-9]/})"
-          for i in 1 2 3; do git push -q origin HEAD:frames && exit 0; git pull -q --rebase origin frames; done
+          git -C _frames config user.name "custos-sigfox-callback"
+          git -C _frames config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then MSG="Sigfox frames added by hand"; else MSG="Sigfox frame (seq ${SEQ//[^0-9]/})"; fi
+          for i in $(seq 1 15); do
+            git -C _frames fetch -q origin frames && git -C _frames reset -q --hard FETCH_HEAD
+            node scripts/store-frame.mjs
+            git -C _frames add -A frames
+            if git -C _frames diff --cached --quiet; then echo "Nothing new to save"; exit 0; fi
+            git -C _frames commit -q -m "$MSG"
+            if git -C _frames push -q origin HEAD:frames; then echo "Saved (try $i)"; exit 0; fi
+            echo "Another frame was saved first: trying again"
+            sleep $(( (RANDOM % 6) + 2 ))
+          done
+          echo "::error::Could not save the frame after 15 tries"
           exit 1
 
       - name: Update the dashboard
