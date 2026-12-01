@@ -271,7 +271,7 @@
 
   <h2 class="lx-sec" id="sec-activity">Activity</h2>
   <div class="lx-grid">
-    <div class="lx-card"><h3>Activity score per 15-minute cycle</h3><p class="lx-note">Median of each cycle's accelerometer readings, 0 (still) to 7, from the activity frames. Each frame covers the hour's four cycles.</p>
+    <div class="lx-card"><h3>Activity score per 15-minute cycle</h3><p class="lx-note">How much the animal moved in each 15-minute cycle, 0 (still) to 7, from the activity frames; each frame covers the hour's four cycles. From firmware 0.8.11 it is the cycle's mean movement (the change of the total acceleration, so turning does not count) on a doubling scale: 0 under 5 mg, 1 = 5–10 mg, 2 = 10–20, 3 = 20–40 (about walking), 4 = 40–80, 5 = 80–160, 6 = 160–320, 7 = 320 mg and over (jogging and harder). Older frames, marked "old scale", carry Prof. Meyer's index (turning included), the median of the cycle's readings.</p>
       <div class="lx-chart" id="ch-act"></div></div>
     <div class="lx-card"><h3>Posture and mortality</h3><p class="lx-note">Pitch range per cycle (head up is positive), orientation changes per hour, and the mortality check's latest state.</p>
       <dl class="lx-facts" id="mort"></dl>
@@ -381,6 +381,7 @@
   // previous health frame); before that it was the back-off's misses in a row. The newest start-up frame
   // before a health frame says which firmware sent it.
   const missPerHour = f => { const su = [...all].reverse().find(s => s.type === 'start-up' && s.d && s.time <= f.time); return !!su && su.d.firmware >= 6; };
+  const actOld = f => CustosFrames.actScaleFor(TAG, f.time) === 1;
   const missN = f => f.d.gps_misses === 15 ? '15+' : String(f.d.gps_misses);
   const missTxt = f => `${missN(f)} missed ${missPerHour(f) ? 'in the last hour' : 'in a row'}`;
   // Clock: the tag puts its own time in health, activity and start-up frames only once its clock is
@@ -1009,8 +1010,8 @@
   function summary(f) {
     const d = f.d; if (!d) return 'Not a 12-byte Custos frame';
     if (f.recovered) return `Recovered (received ${sast(f.receivedAt).slice(5)}${f.timeKnown ? '' : ', first sent time not known'}) · ` + summary({ ...f, recovered: false });
-    if (d.type === 'position') return `${FIXTXT[d.fix]}${d.position ? ` · ${d.position[0].toFixed(5)}, ${d.position[1].toFixed(5)}` : ' · no position yet'}${d.fix === 'FIX' || d.fix === 'FIX_POOR' ? ` · HDOP ${d.hdop}, ${d.ttf_s} s` : ''}${d.battery_mv !== undefined ? ` · supply ≈${vfmt(d.battery_mv)} V` : ''} · activity ${d.act_median}/${d.act_max} · ${d.mortality}`;
-    if (d.type === 'acc') return `activity ${d.act_median.map(a => a === null ? '–' : a).join(' ')} · pitch ${d.pitch_min_deg.map((a, i) => a === null ? '–' : `${a}…${d.pitch_max_deg[i]}°`).join(' ')} · ${d.turns}${d.layout === 2 && d.turns === 6 ? '+' : ''} turns`;
+    if (d.type === 'position') return `${FIXTXT[d.fix]}${d.position ? ` · ${d.position[0].toFixed(5)}, ${d.position[1].toFixed(5)}` : ' · no position yet'}${d.fix === 'FIX' || d.fix === 'FIX_POOR' ? ` · HDOP ${d.hdop}, ${d.ttf_s} s` : ''}${d.battery_mv !== undefined ? ` · supply ≈${vfmt(d.battery_mv)} V` : ''} · activity ${d.act_median}/${d.act_max}${actOld(f) ? ' (old scale)' : ''} · ${d.mortality}`;
+    if (d.type === 'acc') return `activity ${d.act_median.map(a => a === null ? '–' : a).join(' ')}${actOld(f) ? ' (old scale)' : ''} · pitch ${d.pitch_min_deg.map((a, i) => a === null ? '–' : `${a}…${d.pitch_max_deg[i]}°`).join(' ')} · ${d.turns}${d.layout === 2 && d.turns === 6 ? '+' : ''} turns`;
     if (d.type === 'health') return `supply ${vfmt(d.supply_mv)} V (low ${vfmt(d.supply_min_mv)}) · level ${d.level} · ${d.temp_c} °C · ${d.errors} event${d.errors === 1 ? '' : 's'}${d.errors ? ` (last ${d.last_error}: ${EV[d.last_error] || 'unknown'})` : ''} · GPS ${missTxt(f)} · ${d.mortality}`;
     return `${d.reason} · ${FIXTXT[d.fix]}${d.position ? ` · ${d.position[0].toFixed(5)}, ${d.position[1].toFixed(5)}` : ''} · supply ≈${vfmt(d.battery_mv)} V · firmware ${d.version || d.firmware}, settings ${d.config}${d.boots !== undefined ? ` · start-up ${d.boots}` : ''}`;
   }
@@ -1508,7 +1509,7 @@
   // and opened here with the same password); one row per frame as received, resends included.
   const CSV_FIRST = ['received_sast', 'received_utc', 'seq', 'type', 'resent', 'first_sent_sast', 'frame_time_sast', 'raw_hex',
     'rssi_dbm', 'snr_db', 'station'];
-  const CSV_ORDER = ['fix', 'lat', 'lon', 'hdop', 'ttf_s', 'act_median', 'act_max', 'mortality', 'still_min_at_least',
+  const CSV_ORDER = ['fix', 'lat', 'lon', 'hdop', 'ttf_s', 'act_median', 'act_max', 'activity_scale', 'mortality', 'still_min_at_least',
     'pitch_min_deg', 'pitch_max_deg', 'roll_deg', 'turns', 'supply_mv', 'supply_min_mv', 'level', 'temp_c', 'tests',
     'errors', 'last_error', 'days_waiting', 'last_sd', 'days_since_sd', 'sd_free_pct', 'gps_misses', 'restarts',
     'visits', 'reason', 'battery_mv', 'version', 'firmware', 'config', 'boots', 'layout'];
@@ -1533,7 +1534,9 @@
         const ft = d.fix_time || d.hour_end || d.cycle_end || d.sent;
         const tt = ft ? decT({ ...f, d }, ft) : null;
         if (tt !== null && tt !== undefined) r.frame_time_sast = sast(tt);
-        if (d.resent) { const t = sentAt({ ...f, d, type: d.type }); if (t !== null) r.first_sent_sast = sast(t); }
+        let sentT = f.time;
+        if (d.resent) { const t = sentAt({ ...f, d, type: d.type }); if (t !== null) { r.first_sent_sast = sast(t); sentT = t; } }
+        if (d.act_median !== undefined) r.activity_scale = CustosFrames.actScaleFor(TAG, sentT) === 2 ? 'mean movement (0.8.11)' : 'old: median, turning included';
         for (const [k, v] of Object.entries(d)) {
           if (['type', 'resent', 'fix_time', 'hour_end', 'cycle_end', 'sent'].includes(k)) continue;
           if (k === 'position') { r.lat = v ? v[0] : ''; r.lon = v ? v[1] : ''; continue; }

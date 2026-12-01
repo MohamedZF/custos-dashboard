@@ -16,6 +16,17 @@
   // Every other tag sends layout 2.
   const LAYOUT2_FROM = { '3B4D873': 1795915840 };   // 2026-11-29 01:30:40 UTC, its update to 0.7.0
   const layoutFor = (device, time) => { const t = LAYOUT2_FROM[String(device || '').toUpperCase()]; return t === undefined || time >= t ? 2 : 1; };
+  // Activity scale. From firmware 0.8.11 a frame's activity values (position act_median/act_max,
+  // activity frame act_median) are the index of the cycle's MEAN movement - the change of the total
+  // acceleration, no orientation in it - on a doubling scale: 0 under 5 mg, 1 = 5-10, 2 = 10-20,
+  // 3 = 20-40 (walking), 4 = 40-80, 5 = 80-160, 6 = 160-320, 7 = 320 mg and over. Before, Prof. Meyer's
+  // index (orientation included), the cycle's median. Scale 2 from this time (Unix seconds, when the
+  // frame was first sent); tags not listed send scale 2. Add a tag's time here when it gets 0.8.11.
+  const ACT2_FROM = {
+    '3B4D873': 1796125265,   // V12.1, 2026-12-01 11:41:05 UTC, flashed with 0.8.11
+    '3B4B171': Infinity,     // V12.2, still on 0.8.7
+  };
+  const actScaleFor = (device, time) => { const t = ACT2_FROM[String(device || '').toUpperCase()]; return t === undefined || time >= t ? 2 : 1; };
   const FIX = ["FIX", "FIX_POOR", "NO_FIX", "NO_SKY"];
   const TESTS = ["GPS", "SD", "acc", "flash", "LSM", "PMIC"];
   const START = ["first power-on", "power loss or brown-out", "watchdog", "firmware update",
@@ -193,5 +204,5 @@
     for (let i = 0; i < h.length; i += 2) out.push(parseInt(h.slice(i, i + 2), 16));
     return out;
   }
-  return { decode, decode1, decode2, layoutFor, hexToBytes, FIX, TESTS };
+  return { decode, decode1, decode2, layoutFor, actScaleFor, hexToBytes, FIX, TESTS };
 });
