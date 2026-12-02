@@ -730,7 +730,7 @@
     const rssi = median(F.map(f => f.rssi).filter(v => v !== null)), snr = median(F.map(f => f.snr).filter(v => v !== null));
     const stations = new Set(F.map(f => f.station).filter(Boolean)).size;
     const silent = last ? (Date.now() / 1000 - rxTime(last)) / 60 : 1e9;
-    const k = [], ka = [];   // k: the tag's own state; ka: what the tag says about the animal
+    const k = [], ka = [];   // k: the tag's own state; ka: the animal (position, GPS, activity)
     k.push(kpi('Last frame', last ? esc(ago(rxTime(last))) : '–', '', last ? `${esc(TYPE[last.type] || 'unknown')}${last.recovered ? ' (recovered)' : ''} · seq ${esc(last.seq)}` : 'No frames yet',
       !last ? 'bad' : silent > 45 ? 'bad' : silent > 20 ? 'warn' : 'ok', 'a frame is due every 15 min; so-so after 20 min, sad after 45', last ? lastFrameGauge(silent) : ''));
     const pmv = h ? h.d.supply_mv : p ? p.d.battery_mv : null, pAt = h ? h.time : p ? p.time : null;
@@ -768,7 +768,7 @@
     let gpsSt = searchOld ? '' : SKY_ST[ps.d.fix];
     if (backedOff && rank.warn > rank[gpsSt]) gpsSt = 'warn';
     const gpsSub = !ps ? 'no search yet' : searchOld ? `last search ${esc(sast(ps.time).slice(5))}` : `search at ${esc(sast(ps.time).slice(11))}${backedOff ? ' · <b class="lx-warn" title="after 3 misses the tag searches once an hour">backed off</b>' : ''}`;
-    k.push(kpi('GPS', !ps ? '–' : searchOld ? 'Off' : esc(FIXSHORT[ps.d.fix]), '', gpsSub, gpsSt,
+    ka.push(kpi('GPS', !ps ? '–' : searchOld ? 'Off' : esc(FIXSHORT[ps.d.fix]), '', gpsSub, gpsSt,
       'worst of: the newest search (fix = happy, no fix = so-so, no sky = sad) and backed off (so-so)',
       fix ? (fix.type === 'position' && typeof accM(fix) === 'number' ? accGauge(accM(fix)) : '') + ttfGauge(fix.d.ttf_s, ttf24) : '', ps ? ps.time : null));
     // Activity: the newest activity value as a level, plus the tag's still check (no movement for a while).
