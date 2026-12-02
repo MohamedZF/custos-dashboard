@@ -315,8 +315,6 @@
   <div class="lx-grid">
     <div class="lx-card"><h3>Orientation changes by hour of day</h3><p class="lx-note">Mean turns per hour (readings where the tag's orientation changed), from the activity frames.</p>
       <div class="lx-chart" id="ch-turns-hod"></div></div>
-    <div class="lx-card"><h3>Time still by hour of day</h3><p class="lx-note">Mean minutes without movement in each hour, from the health frames (10-minute steps).</p>
-      <div class="lx-chart" id="ch-still-hod"></div></div>
   </div>
   <div class="lx-card"><h3>Activity by time window</h3>
     <p class="lx-note"><b id="win-take">–</b></p>
@@ -1072,7 +1070,6 @@
     $('interp').innerHTML = interpret(B).map(t => `<li>${esc(t)}</li>`).join('');
     const avgBy = (list, h) => { const s = list.filter(x => x.h === h); return { k: h, v: s.length ? Math.round(d3.mean(s, x => x.v) * 10) / 10 : null, n: s.length }; };
     hodBars($('ch-turns-hod'), d3.range(24).map(h => avgBy(B.turns, h)), { empty: 'No activity frames in this period.', tip: d => d.n ? [`${d.v} turns per hour on average`, `${d.n} hour${d.n === 1 ? '' : 's'} reported`] : ['No activity frame for this hour'] });
-    hodBars($('ch-still-hod'), d3.range(24).map(h => avgBy(B.still, h)), { max: 60, yfmt: v => v + ' min', empty: 'No still minutes in this period: health frames from firmware 0.7 on no longer carry them.', tip: d => d.n ? [`still ${d.v} of 60 minutes on average`, `${d.n} health frame${d.n === 1 ? '' : 's'}`] : ['No health frame for this hour'] });
     // time windows
     const aT = d3.sum(B.cycles, c => c.a);
     const W = WINS.map(w => {
