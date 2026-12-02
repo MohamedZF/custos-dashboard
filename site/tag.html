@@ -428,7 +428,7 @@ window.dash = (() => {
 
   <div class="lx-card" id="locations">
     <h3>Most visited locations</h3>
-    <p class="lx-note">Fixes grouped to a ~100 m grid (3 decimal places), top 10 cells. Latest position: <a href="#chart-map" class="lx-geo" id="latest-geo" title="Show on the map"><span data-source="summary" data-field="latest_lat" data-row="0">—</span>, <span data-source="summary" data-field="latest_lon" data-row="0">—</span></a><span id="latest-none" hidden>no fix in the latest message</span>.</p>
+    <p class="lx-note">Fixes grouped to a ~100 m grid (3 decimal places), top 10 cells with at least 2 fixes (a single fix can be the tag just passing through). Latest position: <a href="#chart-map" class="lx-geo" id="latest-geo" title="Show on the map"><span data-source="summary" data-field="latest_lat" data-row="0">—</span>, <span data-source="summary" data-field="latest_lon" data-row="0">—</span></a><span id="latest-none" hidden>no fix in the latest message</span>.</p>
     <div class="lx-tbl-wrap">
       <table class="lx-tbl" id="tbl-locs" data-source="locations" data-row-key="grid_cell">
         <thead><tr>
@@ -662,6 +662,8 @@ document.addEventListener('click', e => {
     .bindTooltip(`${lat.toFixed(5)}, ${lon.toFixed(5)}`, { permanent: true, direction: 'top', offset: [0, -14] }).addTo(mapState.map);
   mapState.map.flyTo([lat, lon], 17, { duration: 0.6 });
 });
+// Most visited locations: a grid cell with a single fix can be a pass-through, not a visit, so it does not count.
+const visited = d => d.status === 'ok' ? { ...d, data: d.data.filter(r => Number(r.fixes) >= 2) } : d;
 function fillTable(tbl, st, rows, cols) {
   const tb = tbl.querySelector('tbody'); tb.textContent = '';
   tbl.classList.toggle('dash-skeleton', st === 'loading');
@@ -958,7 +960,7 @@ dash.onData(() => {
   drawLegend();
   const RO = dash.data('acc_rose'); const boxR = document.getElementById('chart-rose');
   if (prep(boxR, RO.status)) drawRose(boxR, RO.data);
-  const FP = dash.data('fix_points'), TR = dash.data('track'), LC = dash.data('locations');
+  const FP = dash.data('fix_points'), TR = dash.data('track'), LC = visited(dash.data('locations'));
   const boxM = document.getElementById('chart-map');
   const mst = [FP, TR, LC].some(d => d.status === 'error') ? 'error' : [FP, TR, LC].every(d => d.status === 'ok') ? 'ok' : 'loading';
   if (mapState.map && mst !== 'ok') { /* keep the existing map while a refresh is pending */ } else if (prep(boxM, mst)) {
@@ -1010,8 +1012,9 @@ dash.onData(() => {
     { k: 'gap_minutes', num: true, f: v => fHM(Number(v)) },
     { k: 'seq_skipped', num: true, f: v => fInt(Number(v)) }
   ]);
-  const L = dash.data('locations');
-  fillTable(document.getElementById('tbl-locs'), L.status, L.data, [
+  const L = visited(dash.data('locations'));
+  if (L.status === 'ok' && !L.data.length) document.querySelector('#tbl-locs tbody').innerHTML = '<tr><td colspan="5">No location with 2 or more fixes in this period.</td></tr>';
+  else fillTable(document.getElementById('tbl-locs'), L.status, L.data, [
     { k: 'grid_cell', geo: r => [Number(r.mean_lat), Number(r.mean_lon)] }, { k: 'fixes', num: true, f: v => fInt(Number(v)) },
     { k: 'first_seen_sast', narrow: true }, { k: 'last_seen_sast' },
     { k: 'mean_lat', narrow: true, geo: r => [Number(r.mean_lat), Number(r.mean_lon)], text: r => `${Number(r.mean_lat).toFixed(5)}, ${Number(r.mean_lon).toFixed(5)}` }
