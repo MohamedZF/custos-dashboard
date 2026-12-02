@@ -1184,6 +1184,7 @@
     document.querySelectorAll('.lx-leg-inline').forEach(el => { el.innerHTML = WINS.map(w => `<span><span class="lx-leg-dot" style="background:${w.color}"></span>${w.key} <span class="lx-leg-hours">${w.hours}</span></span>`).join(''); });
     const avgBy = (list, h) => { const s = list.filter(x => x.h === h); return { k: h, v: s.length ? Math.round(d3.mean(s, x => x.v) * 10) / 10 : null, n: s.length }; };
     drawRose($('ch-turns-rose'), d3.range(24).map(h => ({ ...avgBy(B.turns, h), h })), { slots: 24, val: d => d.v || 0, label: 'Mean orientation changes by hour of the day', radius: 'Radius: mean turns per hour',
+      mark: d3.max(F.filter(f => f.type === 'acc' && f.d), f => f.time),
       tip: d => `<div class="lx-tip-h">${hh(d.h)}–${hh((d.h + 1) % 24)} SAST · ${winOf(d.h).key}</div><div>Mean <b>${d.v}</b> turns per hour</div><div>${d.n} hour${d.n === 1 ? '' : 's'} reported</div>` });
     // time windows
     const aT = d3.sum(B.cycles, c => c.a);
