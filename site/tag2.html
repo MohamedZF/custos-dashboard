@@ -479,7 +479,8 @@
     const pts = series.flatMap(s => s.points);
     if (!pts.length) return empty(box, opt.empty || 'Nothing in this period.');
     box.innerHTML = '';
-    const W = Math.max(280, box.clientWidth || 400), H = opt.height || 200, m = { l: 46, r: 12, t: 8, b: 24 };
+    // opt.xTitle / opt.yTitle: axis titles (the chart grows to make room)
+    const W = Math.max(280, box.clientWidth || 400), H = (opt.height || 200) + (opt.xTitle ? 16 : 0), m = { l: opt.yTitle ? 62 : 46, r: 12, t: 8, b: opt.xTitle ? 40 : 24 };
     const from = Date.now() / 1000 - RANGES[range] * 3600, to = Date.now() / 1000;
     const x0 = d3.scaleTime().domain([new Date(from * 1000), new Date(to * 1000)]).range([m.l, W - m.r]);
     let xz = x0, k = 1;
@@ -499,6 +500,8 @@
     svg.append('g').selectAll('line').data(y.ticks(4)).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', d => y(d)).attr('y2', d => y(d)).attr('stroke', 'var(--cds-chart-grid)');
     svg.append('g').selectAll('text').data(y.ticks(4)).join('text').attr('class', 'lx-tick').attr('x', m.l - 6).attr('y', d => y(d) + 4).attr('text-anchor', 'end').text(opt.yfmt || (d => d));
     svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', H - m.b).attr('y2', H - m.b).attr('stroke', 'var(--cds-chart-axis)');
+    if (opt.xTitle) svg.append('text').attr('class', 'lx-tick').attr('x', (m.l + W - m.r) / 2).attr('y', H - 4).attr('text-anchor', 'middle').style('fill', 'var(--color-fg)').text(opt.xTitle);
+    if (opt.yTitle) svg.append('text').attr('class', 'lx-tick').attr('transform', `translate(12,${(m.t + H - m.b) / 2}) rotate(-90)`).attr('text-anchor', 'middle').style('fill', 'var(--color-fg)').text(opt.yTitle);
     (opt.refs || []).filter(r => r.v >= y.domain()[0] && r.v <= y.domain()[1]).forEach(r => {
       svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(r.v)).attr('y2', y(r.v)).attr('stroke', 'var(--color-fg-muted)').attr('stroke-dasharray', '4 3');
       svg.append('text').attr('class', 'lx-tick').attr('x', W - m.r).attr('y', y(r.v) - 4).attr('text-anchor', 'end').text(r.label);
@@ -515,10 +518,10 @@
       const showLast = lastX !== null && lastX >= m.l && lastX <= W - m.r, labX = showLast ? Math.min(W - m.r - 14, Math.max(m.l + 14, lastX)) : null, nearLast = x => showLast && Math.abs(x - labX) < 24;
       // opt.hourGrid with the hours at least 16 px apart: the hour (SAST) under every hourly line instead of the usual labels
       const hourLabels = opt.hourGrid && (xz(new Date(3600e3)) - xz(new Date(0))) >= 16;
-      if (!hourLabels) gx.selectAll('text').data(xt.filter(d => !nearLast(xz(d)))).join('text').attr('class', 'lx-tick').attr('x', d => xz(d)).attr('y', H - 6).attr('text-anchor', 'middle').text(d => xf(new Date(+d + 2 * 3600e3)));
+      if (!hourLabels) gx.selectAll('text').data(xt.filter(d => !nearLast(xz(d)))).join('text').attr('class', 'lx-tick').attr('x', d => xz(d)).attr('y', H - m.b + 18).attr('text-anchor', 'middle').text(d => xf(new Date(+d + 2 * 3600e3)));
       if (showLast) {
         gx.append('path').attr('d', `M${lastX},${H - m.b} l-4,6 h8 z`).attr('fill', 'var(--color-fg)');
-        gx.append('text').attr('class', 'lx-tick').attr('x', labX).attr('y', H - 6).attr('text-anchor', 'middle').attr('font-weight', 600).style('fill', 'var(--color-fg)').text(sast(lastT).slice(11));
+        gx.append('text').attr('class', 'lx-tick').attr('x', labX).attr('y', H - m.b + 18).attr('text-anchor', 'middle').attr('font-weight', 600).style('fill', 'var(--color-fg)').text(sast(lastT).slice(11));
       }
       // Days (SAST): a dashed line and the date at each midnight; today's points in full colour,
       // earlier days faded so the newest stand out
@@ -528,7 +531,7 @@
         for (let hr = Math.ceil(d0 / 3600) * 3600; hr < d1; hr += 3600) {
           const hx = xz(new Date(hr * 1000));
           gp.append('line').attr('x1', hx).attr('x2', hx).attr('y1', m.t).attr('y2', H - m.b).attr('stroke', 'var(--cds-chart-grid)');
-          if (hourLabels && !nearLast(hx) && hx >= m.l && hx <= W - m.r) gx.append('text').attr('class', 'lx-tick').attr('x', hx).attr('y', H - 6).attr('text-anchor', 'middle').text(String(Math.floor(((hr + 7200) % 86400) / 3600)).padStart(2, '0'));
+          if (hourLabels && !nearLast(hx) && hx >= m.l && hx <= W - m.r) gx.append('text').attr('class', 'lx-tick').attr('x', hx).attr('y', H - m.b + 18).attr('text-anchor', 'middle').text(String(Math.floor(((hr + 7200) % 86400) / 3600)).padStart(2, '0'));
         }
       for (let md = (Math.floor((d0 + 7200) / 86400) + 1) * 86400 - 7200; md < d1; md += 86400) {
         const mx = xz(new Date(md * 1000));
@@ -788,10 +791,10 @@
     timeChart($('ch-supply'), [
       { name: 'Lowest that hour', color: 'var(--s2)', r: 2.5, points: H.map(f => ({ t: f.time, v: f.d.supply_min_mv })) },
       { name: 'Health', color: 'var(--s1)', line: true, points: H.map(f => ({ t: f.time, v: f.d.supply_mv })) },
-    ], { empty: 'No health frames in this period.', minPad: 20, yfmt: v => (v / 1000).toFixed(2), tipfmt: v => vfmt(v) + ' V', label: 'Supply voltage over time', hourGrid: true, lastMark: true, bands: PW_BANDS,
+    ], { empty: 'No health frames in this period.', minPad: 20, yfmt: v => (v / 1000).toFixed(2), tipfmt: v => vfmt(v) + ' V', label: 'Supply voltage over time', hourGrid: true, lastMark: true, xTitle: 'Time (SAST)', yTitle: 'Voltage (V)', bands: PW_BANDS,
       refs: [{ v: PW.vmax - PW.offset, label: `full charge (${(PW.vmax / 1000).toFixed(2)} V at the cap)` }] });
     timeChart($('ch-temp'), [{ name: 'Chip temperature', color: 'var(--s5)', line: true, points: H.map(f => ({ t: f.time, v: f.d.temp_c })) }],
-      { empty: 'No health frames in this period.', minPad: 2, tipfmt: v => v + ' °C', label: 'Temperature over time', hourGrid: true, lastMark: true });
+      { empty: 'No health frames in this period.', minPad: 2, tipfmt: v => v + ' °C', label: 'Temperature over time', hourGrid: true, lastMark: true, xTitle: 'Time (SAST)', yTitle: 'Temperature (°C)' });
     const tstF = [...all].reverse().find(f => f.d && f.d.tests), cs = clockState();
     $('tests').innerHTML = tstF ? Object.entries(tstF.d.tests).map(([n, ok]) => `<span class="lx-test ${ok ? 'ok' : 'bad'}">${ok ? '✓' : '✗'} ${esc(n)}</span>`).join('') + (cs ? `<span class="lx-test ${cs.ok ? 'ok' : 'bad'}" title="from the ${esc(TYPE[cs.f.type].toLowerCase())} frame at ${esc(sast(cs.f.time))}">${cs.ok ? '✓ clock synced' : '✗ clock not synced'}${cs.first ? '' : ` since ${esc(sast(cs.since).slice(11))}`}</span>` : '') + `<span class="lx-sub" style="align-self:center;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)">from ${esc(sast(tstF.time))}</span>` : '<span class="lx-empty" style="min-height:0">No health or position frame yet.</span>';
     const ev = [...H].reverse();
