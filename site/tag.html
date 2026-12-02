@@ -68,6 +68,8 @@
 #dash-root .lx-interp ul { margin: 0; padding-left: 1.1rem; line-height: 1.45; }
 #dash-root .lx-interp li { margin-bottom: 4px; }
 @media (max-width: 560px) { #dash-root .lx-hide-narrow { display: none; } }
+#dash-root a.lx-geo { color: inherit; text-decoration: underline dotted; text-underline-offset: 2px; cursor: pointer; white-space: nowrap; }
+#dash-root a.lx-geo:hover { color: var(--s1); text-decoration-style: solid; }
 </style>
 <script src="lock.js"></script>
 <script>
@@ -426,7 +428,7 @@ window.dash = (() => {
 
   <div class="lx-card" id="locations">
     <h3>Most visited locations</h3>
-    <p class="lx-note">Fixes grouped to a ~100 m grid (3 decimal places), top 10 cells. Latest position: <span data-source="summary" data-field="latest_lat" data-row="0">—</span>, <span data-source="summary" data-field="latest_lon" data-row="0">—</span>.</p>
+    <p class="lx-note">Fixes grouped to a ~100 m grid (3 decimal places), top 10 cells. Latest position: <a href="#chart-map" class="lx-geo" id="latest-geo" title="Show on the map"><span data-source="summary" data-field="latest_lat" data-row="0">—</span>, <span data-source="summary" data-field="latest_lon" data-row="0">—</span></a><span id="latest-none" hidden>no fix in the latest message</span>.</p>
     <div class="lx-tbl-wrap">
       <table class="lx-tbl" id="tbl-locs" data-source="locations" data-row-key="grid_cell">
         <thead><tr>
@@ -645,13 +647,32 @@ function divBars(box, rows, opt) {
     .on('pointerleave', function () { d3.select(this).attr('fill', 'transparent'); tip.style.display = 'none'; });
 }
 
+// Coordinates link to the map: clicking one scrolls to the map and zooms in on that spot.
+function geoLink(lat, lon, text) {
+  const a = document.createElement('a'); a.href = '#chart-map'; a.className = 'lx-geo'; a.title = 'Show on the map';
+  a.dataset.lat = lat; a.dataset.lon = lon; a.textContent = text; return a;
+}
+document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('a.lx-geo'); if (!a) return;
+  e.preventDefault();
+  const lat = +a.dataset.lat, lon = +a.dataset.lon, box = document.getElementById('chart-map');
+  (box.closest('.lx-card') || box).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+  if (!mapState.map || !Number.isFinite(lat) || !Number.isFinite(lon)) return;
+  if (mapState.pin) mapState.pin.remove();
+  mapState.pin = L.circleMarker([lat, lon], { radius: 14, color: cssColor('var(--s1)'), weight: 3, fill: false, interactive: false })
+    .bindTooltip(`${lat.toFixed(5)}, ${lon.toFixed(5)}`, { permanent: true, direction: 'top', offset: [0, -14] }).addTo(mapState.map);
+  mapState.map.flyTo([lat, lon], 17, { duration: 0.6 });
+});
 function fillTable(tbl, st, rows, cols) {
   const tb = tbl.querySelector('tbody'); tb.textContent = '';
   tbl.classList.toggle('dash-skeleton', st === 'loading');
   if (st !== 'ok') return;
   rows.forEach(r => {
     const tr = document.createElement('tr');
-    cols.forEach(c => { const td = document.createElement('td'); if (c.num) td.className = 'lx-num'; if (c.narrow) td.className += ' lx-hide-narrow'; td.textContent = c.f ? c.f(r[c.k]) : r[c.k]; tr.appendChild(td); });
+    cols.forEach(c => { const td = document.createElement('td'); if (c.num) td.className = 'lx-num'; if (c.narrow) td.className += ' lx-hide-narrow';
+      const txt = c.f ? c.f(r[c.k]) : r[c.k], g = c.geo && c.geo(r);
+      if (g && Number.isFinite(g[0]) && Number.isFinite(g[1])) td.appendChild(geoLink(g[0], g[1], txt)); else td.textContent = txt;
+      tr.appendChild(td); });
     tb.appendChild(tr);
   });
 }
@@ -817,6 +838,13 @@ dash.onData(() => {
     const n = Number(v);
     el.textContent = (typeof v === 'string' && /\d{4}-\d{2}-\d{2}/.test(v)) ? v : (Number.isFinite(n) && Math.abs(n) >= 1000 ? fInt(n) : String(v));
   });
+  const lg = document.getElementById('latest-geo');
+  if (lg) {
+    const r = S.status === 'ok' && S.data.length ? S.data[0] : null, has = r && r.latest_lat !== '' && r.latest_lon !== '';
+    lg.dataset.lat = has ? Number(r.latest_lat) : 'NaN'; lg.dataset.lon = has ? Number(r.latest_lon) : 'NaN';
+    lg.classList.toggle('lx-geo', !!has); lg.title = has ? 'Show on the map' : '';
+    lg.hidden = !!(r && !has); document.getElementById('latest-none').hidden = !(r && !has);
+  }
 
   const lead = document.getElementById('status-lead');
   if (lead && S.status === 'ok' && S.data.length) {
@@ -985,9 +1013,9 @@ dash.onData(() => {
   ]);
   const L = dash.data('locations');
   fillTable(document.getElementById('tbl-locs'), L.status, L.data, [
-    { k: 'grid_cell' }, { k: 'fixes', num: true, f: v => fInt(Number(v)) },
+    { k: 'grid_cell', geo: r => [Number(r.mean_lat), Number(r.mean_lon)] }, { k: 'fixes', num: true, f: v => fInt(Number(v)) },
     { k: 'first_seen_sast', narrow: true }, { k: 'last_seen_sast' },
-    { k: 'mean_lat', num: true, narrow: true }, { k: 'mean_lon', num: true, narrow: true }
+    { k: 'mean_lat', num: true, narrow: true, geo: r => [Number(r.mean_lat), Number(r.mean_lon)] }, { k: 'mean_lon', num: true, narrow: true, geo: r => [Number(r.mean_lat), Number(r.mean_lon)] }
   ]);
 });
 
