@@ -134,11 +134,10 @@
 #dash-root .lx-zoom-btns { display: flex; gap: var(--cds-gap-xs); margin-bottom: var(--cds-gap-sm); flex-wrap: wrap; }
 #dash-root .lx-zoom-btns button { font: inherit; font-size: var(--cds-font-size-caption); padding: var(--cds-pad-xs) var(--cds-pad-sm); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); background: var(--color-panel); color: var(--color-fg); cursor: pointer; }
 #dash-root .lx-zoom-btns button[aria-pressed=true] { border-color: var(--color-fg); }
-#dash-root .lx-legend-card { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--cds-gap-lg); font-size: var(--cds-font-size-caption); }
-#dash-root .lx-legend-card h4 { font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); margin: 0 0 var(--cds-gap-sm); }
-#dash-root .lx-legend-card .lx-leg-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; color: var(--color-fg); }
 #dash-root .lx-leg-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
-#dash-root .lx-leg-hours { color: var(--color-fg-muted); font-variant-numeric: tabular-nums; min-width: 6.5rem; }
+#dash-root .lx-leg-hours { color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
+#dash-root .lx-leg-inline { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin-top: var(--cds-gap-sm); font-size: var(--cds-font-size-caption); }
+#dash-root .lx-leg-inline > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 #dash-root .lx-interp ul { margin: 0; padding-left: 1.1rem; line-height: 1.45; }
 #dash-root .lx-interp li { margin-bottom: 4px; }
 #dash-root .lx-bar { height: 8px; border-radius: 4px; min-width: 2px; }
@@ -299,9 +298,11 @@
       <h3>A. Daily activity profile</h3>
       <p class="lx-note">Mean activity score (0 still to 7) of the 15-minute cycles in each half hour of the day, SAST, from the activity frames: <span id="rose-n">–</span> cycles in this period.</p>
       <div class="lx-chart lx-rose" id="ch-rose"></div>
+      <div class="lx-leg-inline" aria-label="Time of day (SAST)"></div>
     </div>
     <div class="lx-card"><h3>Orientation changes: daily clock</h3><p class="lx-note">The same mean turns per hour as a 24-hour clock (SAST, midnight at the top), coloured by time of day like the daily activity profile.</p>
-      <div class="lx-chart lx-rose" id="ch-turns-rose"></div></div>
+      <div class="lx-chart lx-rose" id="ch-turns-rose"></div>
+      <div class="lx-leg-inline" aria-label="Time of day (SAST)"></div></div>
   </div>
   <div class="lx-card">
     <h3>B. GPS movement and site use</h3>
@@ -310,9 +311,6 @@
       <button type="button" data-view="all" aria-pressed="true">Whole range</button><button type="button" data-view="a" id="view-a">Site 1</button><button type="button" data-view="b" id="view-b">Site 2</button><button type="button" data-view="last">Latest fix</button>
     </div>
     <div class="lx-bmap" id="bmap"></div>
-  </div>
-  <div class="lx-card lx-legend-card">
-    <div><h4>Time of day (SAST)</h4><div id="leg-windows"></div></div>
   </div>
   <div class="lx-card"><h3>Orientation changes by hour of day</h3><p class="lx-note">Mean turns per hour (readings where the tag's orientation changed), from the activity frames.</p>
     <div class="lx-chart" id="ch-turns-hod"></div></div>
@@ -1109,7 +1107,7 @@
     drawRose($('ch-rose'), rows);
     $('bmap-n').textContent = B.fixes.length ? `All ${B.fixes.length}` : 'No';
     drawBMap(B);
-    $('leg-windows').innerHTML = WINS.map(w => `<div class="lx-leg-row"><span class="lx-leg-dot" style="background:${w.color}"></span><span class="lx-leg-hours">${w.hours}</span><span>${w.key}</span></div>`).join('');
+    document.querySelectorAll('.lx-leg-inline').forEach(el => { el.innerHTML = WINS.map(w => `<span><span class="lx-leg-dot" style="background:${w.color}"></span>${w.key} <span class="lx-leg-hours">${w.hours}</span></span>`).join(''); });
     const avgBy = (list, h) => { const s = list.filter(x => x.h === h); return { k: h, v: s.length ? Math.round(d3.mean(s, x => x.v) * 10) / 10 : null, n: s.length }; };
     hodBars($('ch-turns-hod'), d3.range(24).map(h => avgBy(B.turns, h)), { empty: 'No activity frames in this period.', tip: d => d.n ? [`${d.v} turns per hour on average`, `${d.n} hour${d.n === 1 ? '' : 's'} reported`] : ['No activity frame for this hour'] });
     drawRose($('ch-turns-rose'), d3.range(24).map(h => ({ ...avgBy(B.turns, h), h })), { slots: 24, val: d => d.v || 0, label: 'Mean orientation changes by hour of the day', radius: 'Radius: mean turns per hour',
