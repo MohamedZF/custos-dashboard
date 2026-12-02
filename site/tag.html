@@ -436,8 +436,7 @@ window.dash = (() => {
           <th data-field="fixes" class="lx-num">Fixes</th>
           <th data-field="first_seen_sast" class="lx-hide-narrow">First seen</th>
           <th data-field="last_seen_sast">Last seen</th>
-          <th data-field="mean_lat" class="lx-num lx-hide-narrow">Mean lat</th>
-          <th data-field="mean_lon" class="lx-num lx-hide-narrow">Mean lon</th>
+          <th data-field="mean_lat" class="lx-hide-narrow">Mean position</th>
         </tr></thead><tbody></tbody>
       </table>
     </div>
@@ -670,7 +669,7 @@ function fillTable(tbl, st, rows, cols) {
   rows.forEach(r => {
     const tr = document.createElement('tr');
     cols.forEach(c => { const td = document.createElement('td'); if (c.num) td.className = 'lx-num'; if (c.narrow) td.className += ' lx-hide-narrow';
-      const txt = c.f ? c.f(r[c.k]) : r[c.k], g = c.geo && c.geo(r);
+      const txt = c.text ? c.text(r) : c.f ? c.f(r[c.k]) : r[c.k], g = c.geo && c.geo(r);
       if (g && Number.isFinite(g[0]) && Number.isFinite(g[1])) td.appendChild(geoLink(g[0], g[1], txt)); else td.textContent = txt;
       tr.appendChild(td); });
     tb.appendChild(tr);
@@ -1015,7 +1014,7 @@ dash.onData(() => {
   fillTable(document.getElementById('tbl-locs'), L.status, L.data, [
     { k: 'grid_cell', geo: r => [Number(r.mean_lat), Number(r.mean_lon)] }, { k: 'fixes', num: true, f: v => fInt(Number(v)) },
     { k: 'first_seen_sast', narrow: true }, { k: 'last_seen_sast' },
-    { k: 'mean_lat', num: true, narrow: true, geo: r => [Number(r.mean_lat), Number(r.mean_lon)] }, { k: 'mean_lon', num: true, narrow: true, geo: r => [Number(r.mean_lat), Number(r.mean_lon)] }
+    { k: 'mean_lat', narrow: true, geo: r => [Number(r.mean_lat), Number(r.mean_lon)], text: r => `${Number(r.mean_lat).toFixed(5)}, ${Number(r.mean_lon).toFixed(5)}` }
   ]);
 });
 
