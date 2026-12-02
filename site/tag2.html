@@ -688,14 +688,14 @@
     const ps = [...all].reverse().find(f => f.d && f.type === 'position');
     const isFix = f => f && (f.d.fix === 'FIX' || f.d.fix === 'FIX_POOR');
     const FIXSHORT = { FIX: 'Fix', FIX_POOR: 'Poor fix', NO_FIX: 'No fix', NO_SKY: 'No sky' };
-    const fixQ = f => `${f.type === 'position' ? `${esc(gpsQ(f))} · ` : ''}${esc(f.d.ttf_s)} s to fix`;
     const searchOld = !ps || Date.now() / 1000 - ps.time > 2 * 3600 || (h && h.d.level >= 2);
     const backedOff = !searchOld && gpsPattern(all).perHour === 1;
     const day = all.filter(f => f.d && f.type === 'position' && f.time >= Date.now() / 1000 - 86400);
     const nFix = r => day.filter(f => r.includes(f.d.fix)).length;
+    const ttf24 = median(day.filter(isFix).map(f => f.d.ttf_s));
     const gl = [
-      searchOld ? `Search type: <b>None</b>${ps ? ` (last search ${esc(sast(ps.time).slice(5))})` : ''}` : `Last search ${esc(sast(ps.time).slice(11))}: <b>${esc(FIXSHORT[ps.d.fix])}</b>${isFix(ps) ? ` · ${fixQ(ps)}` : ''}`,
-      fix && (searchOld || !isFix(ps)) ? `last fix: ${fixQ(fix)}` : '',
+      searchOld ? `Search type: <b>None</b>${ps ? ` (last search ${esc(sast(ps.time).slice(5))})` : ''}` : `Last search ${esc(sast(ps.time).slice(11))}: <b>${esc(FIXSHORT[ps.d.fix])}</b>`,
+      fix ? `${!searchOld && fix === ps ? 'Accuracy' : 'Last fix: accuracy'} <b>${fix.type === 'position' ? esc(gpsQ(fix)) : 'not sent'}</b> · TTF <b>${esc(fix.d.ttf_s)} s</b>${ttf24 !== null ? ` <span title="median time to fix over the last 24 h">(24 h median ${esc(ttf24)} s)</span>` : ''}` : '',
       fix ? `at ${geo(fix.d.position[0], fix.d.position[1])}` : '',
       searchOld ? '' : backedOff ? '<b class="lx-warn">Backed off</b>: 1 search an hour' : '4 searches an hour (not backed off)',
       `24 h: ${nFix(['FIX', 'FIX_POOR'])} fix · ${nFix(['NO_FIX'])} no fix · ${nFix(['NO_SKY'])} no sky${h ? ` · ${esc(missTxt(h))}` : ''}`,
