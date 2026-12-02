@@ -293,20 +293,22 @@
 
   <h2 class="lx-sec" id="sec-behaviour">Behaviour: daily activity and movement</h2>
   <p class="lx-sec-note">Patterns by time of day over the chosen period. Choose 7 or 30 days for a clearer picture: one day gives only one value per hour.</p>
-  <div class="lx-panels">
+  <div class="lx-grid">
     <div class="lx-card">
       <h3>A. Daily activity profile</h3>
       <p class="lx-note">Mean activity score (0 still to 7) of the 15-minute cycles in each half hour of the day, SAST, from the activity frames: <span id="rose-n">–</span> cycles in this period.</p>
       <div class="lx-chart lx-rose" id="ch-rose"></div>
     </div>
-    <div class="lx-card">
-      <h3>B. GPS movement and site use</h3>
-      <p class="lx-note"><span id="bmap-n">–</span> fixes coloured by the time of day of the fix, with the movement track between ~100 m cells. Fixes at the same spot are merged; dot size shows how many. The newest fix has a dark ring. Hover a dot for details.</p>
-      <div class="lx-zoom-btns" role="group" aria-label="Map view">
-        <button type="button" data-view="all" aria-pressed="true">Whole range</button><button type="button" data-view="a" id="view-a">Site 1</button><button type="button" data-view="b" id="view-b">Site 2</button><button type="button" data-view="last">Latest fix</button>
-      </div>
-      <div class="lx-bmap" id="bmap"></div>
+    <div class="lx-card"><h3>Orientation changes: daily clock</h3><p class="lx-note">The same mean turns per hour as a 24-hour clock (SAST, midnight at the top), coloured by time of day like the daily activity profile.</p>
+      <div class="lx-chart lx-rose" id="ch-turns-rose"></div></div>
+  </div>
+  <div class="lx-card">
+    <h3>B. GPS movement and site use</h3>
+    <p class="lx-note"><span id="bmap-n">–</span> fixes coloured by the time of day of the fix, with the movement track between ~100 m cells. Fixes at the same spot are merged; dot size shows how many. The newest fix has a dark ring. Hover a dot for details.</p>
+    <div class="lx-zoom-btns" role="group" aria-label="Map view">
+      <button type="button" data-view="all" aria-pressed="true">Whole range</button><button type="button" data-view="a" id="view-a">Site 1</button><button type="button" data-view="b" id="view-b">Site 2</button><button type="button" data-view="last">Latest fix</button>
     </div>
+    <div class="lx-bmap" id="bmap"></div>
   </div>
   <div class="lx-card lx-legend-card">
     <div><h4>Time of day (SAST)</h4><div id="leg-windows"></div></div>
@@ -317,12 +319,8 @@
       <div class="lx-leg-row" style="color:var(--color-fg-muted)">Background map © OpenStreetMap contributors</div></div>
     <div class="lx-interp"><h4>What the data shows</h4><ul id="interp"><li>–</li></ul></div>
   </div>
-  <div class="lx-grid">
-    <div class="lx-card"><h3>Orientation changes by hour of day</h3><p class="lx-note">Mean turns per hour (readings where the tag's orientation changed), from the activity frames.</p>
-      <div class="lx-chart" id="ch-turns-hod"></div></div>
-    <div class="lx-card"><h3>Orientation changes: daily clock</h3><p class="lx-note">The same mean turns per hour as a 24-hour clock (SAST, midnight at the top), coloured by time of day like the daily activity profile.</p>
-      <div class="lx-chart lx-rose" id="ch-turns-rose"></div></div>
-  </div>
+  <div class="lx-card"><h3>Orientation changes by hour of day</h3><p class="lx-note">Mean turns per hour (readings where the tag's orientation changed), from the activity frames.</p>
+    <div class="lx-chart" id="ch-turns-hod"></div></div>
   <div class="lx-card"><h3>Activity by time window</h3>
     <p class="lx-note"><b id="win-take">–</b></p>
     <div class="lx-tbl-wrap"><table class="lx-tbl" id="tbl-windows"></table></div></div>
