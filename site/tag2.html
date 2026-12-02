@@ -1012,7 +1012,7 @@
     const g = svg.append('g').attr('transform', `translate(${cx},${cy})`);
     g.selectAll('circle.ring').data(ticks).join('circle').attr('r', d => r(d)).attr('fill', 'none').attr('stroke', 'var(--cds-chart-grid)');
     g.append('circle').attr('r', R).attr('fill', 'none').attr('stroke', 'var(--cds-chart-axis)').attr('stroke-width', 1.5);
-    [0, 3, 6, 9, 12, 15, 18, 21].forEach(h => {
+    d3.range(24).forEach(h => {
       const a = h / 24 * 2 * Math.PI;
       g.append('line').attr('x2', Math.sin(a) * R).attr('y2', -Math.cos(a) * R).attr('stroke', 'var(--cds-chart-grid)');
       g.append('text').attr('class', 'lx-tick').attr('x', Math.sin(a) * (R + 16)).attr('y', -Math.cos(a) * (R + 16)).attr('dy', '0.32em').attr('text-anchor', 'middle').text(String(h).padStart(2, '0'));
