@@ -251,21 +251,13 @@
 
   <h2 class="lx-sec" id="sec-health">Power and health</h2>
   <div class="lx-card" id="power-card">
-    <h3>Power level and time to live without sun</h3>
-    <p class="lx-note">Which power level the tag is in now, and how long its supercap lasts from here if it gets no more charge. Estimated from the V12 power testing report (26 Nov) and the functional spec's default levels.</p>
+    <h3>Power level</h3>
+    <p class="lx-note">Which power level the tag is in now and what runs at each level. The Supply tile's GPS-without-sun figure is estimated from the V12 power testing report (26 Nov) and the functional spec's default levels.</p>
     <div class="lx-pw">
       <div>
         <div class="lx-pw-now"><span class="lx-pw-level" id="pw-level">–</span><span class="lx-sub" id="pw-level-sub"></span></div>
         <div class="lx-chart" id="pw-gauge" style="min-height:74px"></div>
         <table class="lx-ladder" id="pw-ladder"></table>
-      </div>
-      <div>
-        <div class="lx-label" style="font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)">GPS tracking left with no sun</div>
-        <div class="lx-ttl-big" id="pw-ttl">–</div>
-        <div class="lx-sub" id="pw-ttl-sub" style="font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)"></div>
-        <div class="lx-ttl-rows" id="pw-rows"></div>
-        <div class="lx-note" id="pw-draw" style="margin:0"></div>
-        <div class="lx-note" id="pw-trend" style="margin:6px 0 0"></div>
       </div>
     </div>
     <details class="lx-how"><summary>How this is worked out</summary>
@@ -295,7 +287,7 @@
   <div class="lx-grid">
     <div class="lx-card"><h3>Activity score per 15-minute cycle</h3><p class="lx-note">How much the animal moved in each 15-minute cycle, 0 (still) to 7, from the activity frames; each frame covers the hour's four cycles. From firmware 0.8.11 it is the cycle's mean movement (the change of the total acceleration, so turning does not count) on a doubling scale: 0 under 5 mg, 1 = 5–10 mg, 2 = 10–20, 3 = 20–40 (about walking), 4 = 40–80, 5 = 80–160, 6 = 160–320, 7 = 320 mg and over (jogging and harder). Older frames, marked "old scale", carry Prof. Meyer's index (turning included), the median of the cycle's readings.</p>
       <div class="lx-chart" id="ch-act"></div></div>
-    <div class="lx-card"><h3>Posture and mortality</h3><p class="lx-note">Pitch range per cycle (head up is positive), orientation changes per hour, and the mortality check's latest state.</p>
+    <div class="lx-card"><h3>Posture and mortality</h3><p class="lx-note">Pitch range per cycle (head up is positive); a red dot marks a cycle where the pitch did not change at all (no movement). Orientation changes per hour, and the mortality check's latest state.</p>
       <dl class="lx-facts" id="mort"></dl>
       <div class="lx-chart" id="ch-pitch"></div></div>
   </div>
@@ -321,12 +313,6 @@
   </div>
   <div class="lx-card lx-legend-card">
     <div><h4>Time of day (SAST)</h4><div id="leg-windows"></div></div>
-    <div><h4>Map features</h4>
-      <div class="lx-leg-row"><svg width="26" height="10" aria-hidden="true"><line x1="1" y1="5" x2="25" y2="5" stroke="var(--color-fg-muted)" stroke-width="2"/></svg> Movement track, coloured by time of day</div>
-      <div class="lx-leg-row"><svg width="26" height="14" aria-hidden="true"><circle cx="13" cy="7" r="6" fill="var(--cds-chart-status-critical)" fill-opacity="0.18" stroke="var(--cds-chart-status-critical)" stroke-opacity="0.5"/></svg> Most-used sites, 150 m radius</div>
-      <div class="lx-leg-row"><svg width="26" height="14" aria-hidden="true"><path d="M13 1 L15 6 L20 6 L16 9 L17.5 14 L13 11 L8.5 14 L10 9 L6 6 L11 6 Z" fill="var(--color-fg)"/></svg> Site centre</div>
-      <div class="lx-leg-row" style="color:var(--color-fg-muted)">Background map © OpenStreetMap contributors</div></div>
-    <div class="lx-interp"><h4>What the data shows</h4><ul id="interp"><li>–</li></ul></div>
   </div>
   <div class="lx-card"><h3>Orientation changes by hour of day</h3><p class="lx-note">Mean turns per hour (readings where the tag's orientation changed), from the activity frames.</p>
     <div class="lx-chart" id="ch-turns-hod"></div></div>
@@ -886,33 +872,6 @@
     svg.append('text').attr('class', 'lx-tick').attr('x', Math.min(W - 30, Math.max(30, x(src.mv)))).attr('y', 66).attr('text-anchor', 'middle').attr('font-weight', 600).style('fill', 'var(--color-fg)').text(`now ${vfmt(src.mv)} V`);
     // ladder
     $('pw-ladder').innerHTML = '<thead><tr><th>Level</th><th>From</th><th>What runs</th></tr></thead><tbody>' + PW.levels.map((l, i) => `<tr class="${i === lv ? 'is-now' : ''}"><td>${i}&nbsp;${esc(l.name)}</td><td style="white-space:nowrap">${l.from ? (l.from / 1000).toFixed(2) + ' V' : 'below'}</td><td>${esc(l.runs)}</td></tr>`).join('') + '</tbody>';
-    // time to live
-    const gps = gpsPattern(F_ALL());
-    const lo = ttlHours(src.mv, PW.caps[0], gps), hi = ttlHours(src.mv, PW.caps[1], gps);
-    const out = { perHour: 4, searchS: 10, ephS: 17.5 };
-    const oLo = ttlHours(src.mv, PW.caps[0], out), oHi = ttlHours(src.mv, PW.caps[1], out);
-    const fullMv = PW.vmax - PW.offset, fLo = ttlHours(fullMv, PW.caps[0], gps), fHi = ttlHours(fullMv, PW.caps[1], gps);
-    const row = (label, k) => lo[k] === undefined ? '' : `<span>${label}</span><span>${fmtRange(lo[k], hi[k])} <span class="lx-sub2">· ${dateAt(lo[k])}–${dateAt(hi[k])}</span></span>`;
-    if (lv >= 2) { $('pw-ttl').textContent = 'GPS off'; $('pw-ttl-sub').textContent = 'Below 3.00 V the tag no longer searches for fixes.'; }
-    else { $('pw-ttl').textContent = fmtRange(lo[1], hi[1]); $('pw-ttl').className = 'lx-ttl-big' + (lo[1] < 48 ? ' lx-bad' : lo[1] < 120 ? ' lx-warn' : ''); $('pw-ttl-sub').textContent = `until 3.00 V, ${dateAt(lo[1])} to ${dateAt(hi[1])} SAST (400 F rated – 725 F measured)`; }
-    $('pw-rows').innerHTML = row('Full level ends (3.40 V; SD writes stop)', 0) + row('GPS stops (3.00 V)', 1) + row('Only :15 and :45 frames until (2.80 V)', 2) + row('Last 6-hourly frames until (2.75 V)', 3) +
-      (lv <= 1 ? `<span class="lx-sub2">GPS tracking if it got 10 s outdoor fixes</span><span class="lx-sub2">${fmtRange(oLo[1], oHi[1])}</span>` : '') +
-      `<span class="lx-sub2">From a full charge (${(PW.vmax / 1000).toFixed(2)} V), GPS would last</span><span class="lx-sub2">${fmtRange(fLo[1], fHi[1])}</span>`;
-    const now = drawMcH((src.mv + PW.offset) / 1000, lv, gps) / 3600;
-    const gpsPart = lv <= 1 ? (gps.perHour * gps.searchS + gps.ephS) * PW.gpsMa * hotK((src.mv + PW.offset) / 1000) / 3600 : 0;
-    $('pw-draw').innerHTML = `Drawing about <b>${now.toFixed(2)} mA</b> now${lv <= 1 ? ` (GPS ${gpsPart.toFixed(2)} mA: ${esc(gps.text)})` : ''}. ${(src.mv + PW.offset) < 3370 ? 'The supply is in the regulator band, where sleep alone draws 0.65–1.5 mA.' : 'Once the pads fall below 3.37 V, sleep current rises from 0.11 to 0.65–1.5 mA.'}`;
-    // observed trend over the last 24 h of health frames
-    const since = Date.now() / 1000 - 24 * 3600;
-    const HF = all.filter(f => f.type === 'health' && f.d && f.time >= since);
-    if (HF.length >= 3) {
-      const t0 = HF[0].time, xs = HF.map(f => (f.time - t0) / 3600), ys = HF.map(f => f.d.supply_mv);
-      const mx = d3.mean(xs), my = d3.mean(ys), sl = d3.sum(xs, (v, i) => (v - mx) * (ys[i] - my)) / (d3.sum(xs, v => (v - mx) ** 2) || 1);
-      const perDay = sl * 24;
-      $('pw-trend').textContent = Math.abs(perDay) < 5
-        ? `Measured over the last 24 h: the supply held steady (${perDay >= 0 ? '+' : ''}${Math.round(perDay)} mV a day over ${HF.length} health frames), so it is getting about as much charge as it uses (sun, or a bench supply).`
-        : perDay > 0 ? `Measured over the last 24 h: the supply rose ${Math.round(perDay)} mV a day, so it is charging faster than it uses.`
-        : `Measured over the last 24 h: the supply fell ${Math.round(-perDay)} mV a day, a net draw of about ${(-sl / 1000 * PW.caps[0] / 3.6).toFixed(2)}–${(-sl / 1000 * PW.caps[1] / 3.6).toFixed(2)} mA (400–725 F) after any sun. At that rate it reaches 3.00 V in about ${fmtDur((src.mv - 3000) / -sl)}${src.mv <= 3000 ? ' (already below)' : ''}, sun included.`;
-    } else $('pw-trend').textContent = '';
   }
   const F_ALL = () => all;
 
@@ -924,6 +883,8 @@
     timeChart($('ch-pitch'), [
       { name: 'Pitch max', color: 'var(--s4)', r: 2.5, points: cyc.map(c => ({ t: c.t, v: c.pmax })) },
       { name: 'Pitch min', color: 'var(--s6)', r: 2.5, points: cyc.map(c => ({ t: c.t, v: c.pmin })) },
+      // no movement: both dots in the same place (the pitch did not change in the cycle), drawn on top in red
+      { name: 'No movement', color: 'var(--color-bad)', r: 3.5, points: cyc.filter(c => c.pmax !== null && c.pmax === c.pmin).map(c => ({ t: c.t, v: c.pmax })) },
     ], { empty: 'No activity frames in this period.', domain: [-90, 90], tipfmt: v => (v > 0 ? '+' : '') + v + '°', height: 170, label: 'Pitch range per cycle' });
     const mF = [...all].reverse().find(f => f.d && (f.type === 'health' || f.type === 'position'));
     const turns = A.reduce((s, f) => s + f.d.turns, 0);
@@ -1128,34 +1089,6 @@
     bmap.map.flyTo([lat, lon], 17, { duration: 0.6 });
   });
 
-  function interpret(B) {
-    const out = [], P = B.fixes, S = B.sites, near = (p, s) => metres(p, s) <= 300;
-    if (!P.length) out.push('No GPS fixes in this period, so there is no movement to show.');
-    else {
-      const night = P.filter(p => p.w === 'Night');
-      if (night.length) out.push(`At night (20:00–05:00) ${pct(night.filter(p => near(p, S[0])).length, night.length)}% of fixes are within 300 m of Site 1${S[1] ? `, and ${pct(night.filter(p => near(p, S[1])).length, night.length)}% near Site 2` : ''}.`);
-      if (S[1]) {
-        const day = P.filter(p => p.w === 'Day');
-        out.push(`Site 2 is ${(metres(S[0], S[1]) / 1000).toFixed(1)} km from Site 1.${day.length ? ` By day (09:00–17:00), ${pct(day.filter(p => near(p, S[0])).length, day.length)}% of fixes are at Site 1 and ${pct(day.filter(p => near(p, S[1])).length, day.length)}% at Site 2.` : ''}`);
-      } else out.push('All fixes lie within 500 m of the busiest spot, so there is one main site.');
-      out.push(`${pct(P.filter(p => !S.some(s => near(p, s))).length, P.length)}% of fixes are more than 300 m from ${S[1] ? 'both sites' : 'Site 1'}.`);
-      let km = 0; for (let i = 1; i < P.length; i++) km += metres(P[i - 1], P[i]) / 1000;
-      if (P.length > 1) out.push(`The straight lines between fixes add up to ${km.toFixed(km < 10 ? 2 : 1)} km (a minimum: the tag moves between fixes too).`);
-    }
-    const aT = d3.sum(B.cycles, c => c.a);
-    if (aT) {
-      const byH = d3.range(24).map(h => ({ h, a: d3.sum(B.cycles.filter(c => c.h === h), c => c.a) }));
-      const top = byH.slice().sort((x, y) => y.a - x.a).filter(r => r.a > 0).slice(0, 2).map(r => hh(r.h));
-      const crep = d3.sum(byH.filter(r => (r.h >= 5 && r.h < 9) || (r.h >= 17 && r.h < 20)), r => r.a);
-      out.push(`Activity is highest around ${top.join(' and ')} SAST. Dawn and dusk hold ${pct(crep, aT)}% of it${pct(crep, aT) >= 40 ? ', close to a dawn/dusk hunting pattern' : ', unlike a dawn/dusk hunting pattern'}.`);
-      out.push(`${pct(B.cycles.filter(c => c.a === 0).length, B.cycles.length)}% of the ${B.cycles.length} cycles reported showed no activity at all.`);
-    } else if (B.cycles.length) out.push(`The tag was still in all ${B.cycles.length} cycles reported (activity score 0).`);
-    else out.push('No activity frames in this period.');
-    if (B.still.length) out.push(`On average the tag was still for ${Math.round(d3.mean(B.still, s => s.v))} minutes of each hour (from ${B.still.length} health frames).`);
-    if (B.searches.length) out.push(`GPS got a fix on ${pct(B.searches.filter(s => s.ok).length, B.searches.length)}% of position-frame searches${P.length ? `, median time to fix ${median(B.searches.filter(s => s.ok).map(s => s.ttf)) ?? '–'} s` : ''}.`);
-    return out;
-  }
-
   function renderBehaviour(F) {
     const B = behaviour(F);
     const rows = d3.range(48).map(k => { const c = B.cycles.filter(x => x.hh === k); return { k, h: Math.floor(k / 2), n: c.length, active: c.filter(x => x.a > 0).length, mean: c.length ? d3.mean(c, x => x.a) : 0 }; });
@@ -1164,7 +1097,6 @@
     $('bmap-n').textContent = B.fixes.length ? `All ${B.fixes.length}` : 'No';
     drawBMap(B);
     $('leg-windows').innerHTML = WINS.map(w => `<div class="lx-leg-row"><span class="lx-leg-dot" style="background:${w.color}"></span><span class="lx-leg-hours">${w.hours}</span><span>${w.key}</span></div>`).join('');
-    $('interp').innerHTML = interpret(B).map(t => `<li>${esc(t)}</li>`).join('');
     const avgBy = (list, h) => { const s = list.filter(x => x.h === h); return { k: h, v: s.length ? Math.round(d3.mean(s, x => x.v) * 10) / 10 : null, n: s.length }; };
     hodBars($('ch-turns-hod'), d3.range(24).map(h => avgBy(B.turns, h)), { empty: 'No activity frames in this period.', tip: d => d.n ? [`${d.v} turns per hour on average`, `${d.n} hour${d.n === 1 ? '' : 's'} reported`] : ['No activity frame for this hour'] });
     drawRose($('ch-turns-rose'), d3.range(24).map(h => ({ ...avgBy(B.turns, h), h })), { slots: 24, val: d => d.v || 0, label: 'Mean orientation changes by hour of the day', radius: 'Radius: mean turns per hour',
