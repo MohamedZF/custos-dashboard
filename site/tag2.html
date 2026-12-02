@@ -275,7 +275,7 @@
     <div class="lx-card"><h3>Supply voltage</h3><p class="lx-note">The supercap as the tag's PMIC reads it (about 30–60 mV under the cap). From the health frames only, to 10 mV with the hour's lowest. The background shows the power levels; faint lines mark each hour.</p>
       <div class="lx-legend"><span><i class="lx-sw" style="background:var(--s1)"></i>Health frame</span><span><i class="lx-sw" style="background:var(--s2)"></i>Lowest that hour</span></div>
       <div class="lx-chart" id="ch-supply"></div></div>
-    <div class="lx-card"><h3>Temperature</h3><p class="lx-note">The nRF chip's temperature from each health frame, in whole degrees (0 means 0 °C or colder).</p>
+    <div class="lx-card"><h3>Temperature</h3><p class="lx-note">The nRF chip's temperature from each health frame, in whole degrees (0 means 0 °C or colder). The background uses the Temperature tile's colours: amber at 0 °C and above 45 °C, red above 55 °C.</p>
       <div class="lx-chart" id="ch-temp"></div></div>
   </div>
   <div class="lx-card"><h3>Self-tests and events</h3><p class="lx-note">Self-tests from the newest health, position or start-up frame. The clock is synced when the tag's newest health, activity or start-up frame carries its time (set by a GPS fix; blank until then). Events are what the tag logged in the hour before each health frame.</p>
@@ -794,7 +794,9 @@
     ], { empty: 'No health frames in this period.', minPad: 20, yfmt: v => (v / 1000).toFixed(2), tipfmt: v => vfmt(v) + ' V', label: 'Supply voltage over time', hourGrid: true, lastMark: true, xTitle: 'Time (SAST)', yTitle: 'Voltage (V)', bands: PW_BANDS,
       refs: [{ v: PW.vmax - PW.offset, label: `full charge (${(PW.vmax / 1000).toFixed(2)} V at the cap)` }] });
     timeChart($('ch-temp'), [{ name: 'Chip temperature', color: 'var(--s5)', line: true, points: H.map(f => ({ t: f.time, v: f.d.temp_c })) }],
-      { empty: 'No health frames in this period.', minPad: 2, tipfmt: v => v + ' °C', label: 'Temperature over time', hourGrid: true, lastMark: true, xTitle: 'Time (SAST)', yTitle: 'Temperature (°C)' });
+      { empty: 'No health frames in this period.', minPad: 2, tipfmt: v => v + ' °C', label: 'Temperature over time', hourGrid: true, lastMark: true, xTitle: 'Time (SAST)', yTitle: 'Temperature (°C)',
+        // the Temperature tile's colours: so-so at 0 °C (or colder) and above 45 °C, sad above 55 °C (whole degrees)
+        bands: [[-99, 0.5, 'var(--color-warn)', '0 °C or colder'], [0.5, 45.5, 'var(--color-ok)', 'good'], [45.5, 55.5, 'var(--color-warn)', 'warm'], [55.5, 199, 'var(--color-bad)', 'hot']] });
     const tstF = [...all].reverse().find(f => f.d && f.d.tests), cs = clockState();
     $('tests').innerHTML = tstF ? Object.entries(tstF.d.tests).map(([n, ok]) => `<span class="lx-test ${ok ? 'ok' : 'bad'}">${ok ? '✓' : '✗'} ${esc(n)}</span>`).join('') + (cs ? `<span class="lx-test ${cs.ok ? 'ok' : 'bad'}" title="from the ${esc(TYPE[cs.f.type].toLowerCase())} frame at ${esc(sast(cs.f.time))}">${cs.ok ? '✓ clock synced' : '✗ clock not synced'}${cs.first ? '' : ` since ${esc(sast(cs.since).slice(11))}`}</span>` : '') + `<span class="lx-sub" style="align-self:center;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)">from ${esc(sast(tstF.time))}</span>` : '<span class="lx-empty" style="min-height:0">No health or position frame yet.</span>';
     const ev = [...H].reverse();
