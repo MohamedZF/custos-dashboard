@@ -17,7 +17,9 @@
 #dash-root .lx-head h1 { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: 0 0 var(--cds-gap-xs); }
 #dash-root .lx-take { color: var(--color-fg-muted); font-size: var(--cds-font-size-body); margin: 0; max-width: 60rem; line-height: 1.5; }
 #dash-root .lx-meta { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); margin-top: var(--cds-gap-xs); }
-#dash-root .lx-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: var(--cds-gap-md); }
+#dash-root .lx-kpi-rows { display: flex; flex-direction: column; gap: var(--cds-gap-sm); }
+#dash-root .lx-kpi-h { margin: var(--cds-gap-xs) 0 0; font-size: var(--cds-font-size-caption); font-weight: var(--cds-font-weight-medium); letter-spacing: .06em; text-transform: uppercase; color: var(--color-fg-muted); }
+#dash-root .lx-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr)); gap: var(--cds-gap-md); }
 #dash-root .lx-kpi, #dash-root .lx-card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); }
 #dash-root .lx-kpi { padding: var(--cds-pad-md); display: flex; flex-direction: column; gap: var(--cds-gap-xs); min-width: 0; }
 #dash-root .lx-kpi .lx-label { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
@@ -245,7 +247,7 @@
 
   <p class="lx-card lx-range-empty" id="range-empty" hidden>No frames in this period.</p>
 
-  <section class="lx-kpis" id="kpis" aria-label="Latest state"></section>
+  <section class="lx-kpi-rows" id="kpis" aria-label="Latest state"></section>
 
   <h2 class="lx-sec" id="sec-health">Power and health</h2>
   <div class="lx-card" id="power-card">
@@ -697,21 +699,23 @@
     const rssi = median(F.map(f => f.rssi).filter(v => v !== null)), snr = median(F.map(f => f.snr).filter(v => v !== null));
     const stations = new Set(F.map(f => f.station).filter(Boolean)).size;
     const silent = last ? (Date.now() / 1000 - rxTime(last)) / 60 : 1e9;
-    const k = [];
-    k.push(kpi('Last frame', last ? esc(ago(rxTime(last))) : '–', '', last ? `${esc(sast(rxTime(last)))} · ${esc(TYPE[last.type] || 'unknown')}${last.recovered ? ' (recovered)' : ''} · seq ${esc(last.seq)}` : 'No frames yet',
+    const k = [], ka = [];   // k: the tag's own state; ka: what the tag says about the animal
+    k.push(kpi('Last frame', last ? esc(ago(rxTime(last))) : '–', '', last ? `${esc(TYPE[last.type] || 'unknown')}${last.recovered ? ' (recovered)' : ''} · seq ${esc(last.seq)}` : 'No frames yet',
       !last ? 'bad' : silent > 45 ? 'bad' : silent > 20 ? 'warn' : 'ok', 'a frame is due every 15 min; so-so after 20 min, sad after 45', last ? lastFrameGauge(silent) : ''));
-    const supLv = h ? h.d.level : null, supSt = supLv === null ? '' : supLv === 0 ? 'ok' : supLv === 1 ? 'warn' : 'bad';
-    if (h) k.push(kpi('Supply', esc(vfmt(h.d.supply_mv)), 'V', `lowest this hour ${esc(vfmt(h.d.supply_min_mv))} V · level ${esc(h.d.level)} (${esc(LEVELS[h.d.level] || '?')})`, supSt, 'happy at the full level, so-so at no_sd, sad at reduced or lower', supplyGauge(h.d.supply_mv, h.d.supply_min_mv), h.time));
-    else if (p) k.push(kpi('Supply', esc(vfmt(p.d.battery_mv)), 'V', `about, from a ${esc(TYPE[p.type].toLowerCase())} frame (100 mV steps)`, p.d.battery_mv >= 3400 ? 'ok' : p.d.battery_mv >= 3000 ? 'warn' : 'bad', 'from the default level thresholds', supplyGauge(p.d.battery_mv, null), p.time));
-    else k.push(kpi('Supply', '–', '', 'No health frame yet'));
     const pmv = h ? h.d.supply_mv : p ? p.d.battery_mv : null, pAt = h ? h.time : p ? p.time : null;
-    let gpsLeft = null;     // GPS life without sun, shown in the GPS tile
+    let gpsLeft = null, repTile = '';     // GPS life without sun (Supply tile); reporting left once GPS is off
     if (pmv !== null) {
       const plv = h && PW.levels[h.d.level] ? h.d.level : levelOf(pmv), g = gpsPattern(all);
       const a = ttlHours(pmv, PW.caps[0], g), b = ttlHours(pmv, PW.caps[1], g);
       if (plv <= 1) gpsLeft = { txt: fmtRange(a[1], b[1]), st: a[1] < 24 ? 'bad' : a[1] < 72 ? 'warn' : 'ok' };
-      else k.push(kpi('Reporting left, no sun', esc(fmtRange(a[3] ?? 0, b[3] ?? 0)), '', `level ${esc(PW.levels[plv].name)}: GPS off · <a href="#power-card" style="color:inherit">details</a>`, 'bad', 'GPS is off at this level', '', pAt));
+      else repTile = (kpi('Reporting left, no sun', esc(fmtRange(a[3] ?? 0, b[3] ?? 0)), '', `level ${esc(PW.levels[plv].name)}: GPS off · <a href="#power-card" style="color:inherit">details</a>`, 'bad', 'GPS is off at this level', '', pAt));
     }
+    const noSun = gpsLeft ? `<br><span title="how long GPS tracking lasts on the stored charge without sun">GPS left, no sun: <b class="${gpsLeft.st === 'bad' ? 'lx-bad' : gpsLeft.st === 'warn' ? 'lx-warn' : ''}">${esc(gpsLeft.txt)}</b></span> · <a href="#power-card" style="color:inherit">details</a>` : '';
+    const supLv = h ? h.d.level : null, supSt = supLv === null ? '' : supLv === 0 ? 'ok' : supLv === 1 ? 'warn' : 'bad';
+    if (h) k.push(kpi('Supply', esc(vfmt(h.d.supply_mv)), 'V', `lowest this hour ${esc(vfmt(h.d.supply_min_mv))} V · level ${esc(h.d.level)} (${esc(LEVELS[h.d.level] || '?')})${noSun}`, supSt, 'happy at the full level, so-so at no_sd, sad at reduced or lower', supplyGauge(h.d.supply_mv, h.d.supply_min_mv), h.time));
+    else if (p) k.push(kpi('Supply', esc(vfmt(p.d.battery_mv)), 'V', `about, from a ${esc(TYPE[p.type].toLowerCase())} frame (100 mV steps)${noSun}`, p.d.battery_mv >= 3400 ? 'ok' : p.d.battery_mv >= 3000 ? 'warn' : 'bad', 'from the default level thresholds', supplyGauge(p.d.battery_mv, null), p.time));
+    else k.push(kpi('Supply', '–', '', 'No health frame yet'));
+    if (repTile) k.push(repTile);
     k.push(kpi('Temperature', h ? esc(h.d.temp_c) : '–', h ? '°C' : '', h ? 'chip' : 'No health frame yet',
       !h ? '' : h.d.temp_c > 55 ? 'bad' : h.d.temp_c > 45 || h.d.temp_c === 0 ? 'warn' : 'ok', 'so-so above 45 °C or at 0 °C (0 also means colder), sad above 55 °C', h ? thermo(h.d.temp_c) : '', h ? h.time : null));
     // GPS: newest fix, what the newest search got (fix type, accuracy, time to fix), back-off, life left without sun
@@ -724,20 +728,18 @@
     const day = all.filter(f => f.d && f.type === 'position' && f.time >= Date.now() / 1000 - 86400);
     const nFix = r => day.filter(f => r.includes(f.d.fix)).length;
     const ttf24 = median(day.filter(isFix).map(f => f.d.ttf_s));
-    // Short labelled rows; accuracy and time to fix are on the two scales below them.
-    const nF = nFix(['FIX', 'FIX_POOR']), nNo = nFix(['NO_FIX']), nSky = nFix(['NO_SKY']);
-    const kv = (k, v, t) => `<span class="lx-k"${t ? ` title="${esc(t)}"` : ''}>${k}</span><span>${v}</span>`;
-    const gl = [
-      ps ? kv('Search', searchOld ? `none since ${esc(sast(ps.time).slice(5))}` : `${esc(sast(ps.time).slice(11))} · <b>${esc(FIXSHORT[ps.d.fix])}</b>${backedOff ? ' · <b class="lx-warn" title="after 3 misses the tag searches once an hour">backed off</b>' : ''}`) : '',
-      fix ? kv(fix === ps ? 'At' : 'Last fix', geo(fix.d.position[0], fix.d.position[1])) : '',
-      day.length ? kv('24 h', `${nF} of ${day.length} fixed`, `${nF} fix · ${nNo} no fix · ${nSky} no sky${h ? ` · ${missTxt(h)}` : ''}`) : '',
-      gpsLeft ? kv('No sun', `<b class="${gpsLeft.st === 'bad' ? 'lx-bad' : gpsLeft.st === 'warn' ? 'lx-warn' : ''}">${esc(gpsLeft.txt)}</b> · <a href="#power-card" style="color:inherit">details</a>`, 'how long GPS tracking lasts on the stored charge without sun') : '',
-    ].filter(Boolean);
+    // Animal row: where the animal is (the newest fix). Tag row: how the GPS receiver is doing
+    // (the newest search, accuracy and time to fix on the two scales, back-off, GPS life without sun).
     const rank = { '': 0, ok: 1, warn: 2, bad: 3 };
-    let gpsSt = fixAgeH === null || fixAgeH > 12 ? 'bad' : fixAgeH > 2 ? 'warn' : 'ok';
-    for (const x of [backedOff ? 'warn' : '', gpsLeft ? gpsLeft.st : '']) if (rank[x] > rank[gpsSt]) gpsSt = x;
-    k.push(kpi('GPS', fix ? esc(ago(fix.time)) : 'No fix yet', '', gl.length ? `<span class="lx-kvs">${gl.join('')}</span>` : '', gpsSt,
-      'worst of: age of the newest fix (happy within 2 h, sad after 12 h), backed off (so-so), GPS life without sun (so-so under 3 days, sad under 1 day)', fix ? (fix.type === 'position' && typeof accM(fix) === 'number' ? accGauge(accM(fix)) : '') + ttfGauge(fix.d.ttf_s, ttf24) : '', ps ? ps.time : fix ? fix.time : null));
+    ka.push(kpi('Position', fix ? esc(ago(fix.time)) : 'No fix yet', '', fix ? `${geo(fix.d.position[0], fix.d.position[1])}` : 'no position in the frames held',
+      fixAgeH === null || fixAgeH > 12 ? 'bad' : fixAgeH > 2 ? 'warn' : 'ok', 'age of the newest fix: happy within 2 h, sad after 12 h', '', fix ? fix.time : null));
+    const SKY_ST = { FIX: 'ok', FIX_POOR: 'ok', NO_FIX: 'warn', NO_SKY: 'bad' };
+    let gpsSt = searchOld ? '' : SKY_ST[ps.d.fix];
+    if (backedOff && rank.warn > rank[gpsSt]) gpsSt = 'warn';
+    const gpsSub = !ps ? 'no search yet' : searchOld ? `last search ${esc(sast(ps.time).slice(5))}` : `search at ${esc(sast(ps.time).slice(11))}${backedOff ? ' · <b class="lx-warn" title="after 3 misses the tag searches once an hour">backed off</b>' : ''}`;
+    k.push(kpi('GPS', !ps ? '–' : searchOld ? 'Off' : esc(FIXSHORT[ps.d.fix]), '', gpsSub, gpsSt,
+      'worst of: the newest search (fix = happy, no fix = so-so, no sky = sad) and backed off (so-so)',
+      fix ? (fix.type === 'position' && typeof accM(fix) === 'number' ? accGauge(accM(fix)) : '') + ttfGauge(fix.d.ttf_s, ttf24) : '', ps ? ps.time : null));
     // Mortality: the state now ("moved again" is back to normal), the last mortality seen, the newest activity value
     const mFrame = lastOf('mortality');
     const mortNew = mFrame && (!mortF || rxTime(mFrame) >= rxTime(mortF));
@@ -756,28 +758,30 @@
     const ml = [
       mortNew ? `<b>mortality frame</b>: confirmed ${esc(sastText(mFrame.d.confirmed || '') || sast(mFrame.time))} after ${esc(mFrame.d.still_min)} min without movement`
         : mort === 'moved again' ? '<span class="lx-ok">moved again after a mortality</span>' : '',
-      `last mortality: ${lastM ? `<b class="${lastMState === 'confirmed' ? 'lx-bad' : 'lx-warn'}">${esc(lastMState)}</b> ${esc(sast(lastM.time).slice(5))} (${esc(ago(lastM.time))})` : '<span class="lx-ok">none</span> in the frames held'}`,
-      act ? `activity ${esc(act.v)}${actOld(act.f) ? ' (old scale)' : ` (${esc(ACT_MG[act.v] || '')})`} at ${esc(sast(act.t).slice(11))}` : 'activity: none yet',
+      `last: ${lastM ? `<b class="${lastMState === 'confirmed' ? 'lx-bad' : 'lx-warn'}">${esc(lastMState)}</b> ${esc(sast(lastM.time).slice(5))} (${esc(ago(lastM.time))})` : '<span class="lx-ok">none</span> in the frames held'}`,
     ].filter(Boolean);
-    k.push(kpi('Mortality check', mortShow ? `<span class="lx-${mSt}">${esc(mortShow[0].toUpperCase() + mortShow.slice(1))}</span>` : '–', '', ml.join('<br>'),
+    // Activity: the newest 15-minute activity value (no good or bad, so no face)
+    ka.push(kpi('Activity', act ? esc(actOld(act.f) ? String(act.v) : ACT_MG[act.v] || String(act.v)) : '–', '',
+      act ? `level ${esc(act.v)} of 7${actOld(act.f) ? ' (old scale)' : ''} · movement in the 15 min to ${esc(sast(act.t).slice(11))}` : 'none yet', '', '', '', act ? act.t : null));
+    ka.push(kpi('Mortality check', mortShow ? `<span class="lx-${mSt}">${esc(mortShow[0].toUpperCase() + mortShow.slice(1))}</span>` : '–', '', ml.join('<br>'),
       mSt, 'normal (or moved again) = happy, suspected = so-so, confirmed = sad', '', mortNew ? rxTime(mFrame) : mortF ? mortF.time : null));
     if (tstF) { const cs = clockState(), bad = Object.entries(tstF.d.tests).filter(([, v]) => !v).map(([n]) => n); if (cs && !cs.ok) bad.push('clock not synced'); const n = cs ? 7 : 6; k.push(kpi('Self-tests', bad.length ? `${n - bad.length} of ${n}` : `All ${n}`, '', bad.length ? `failed: ${esc(bad.join(', '))}` : cs ? `passed · clock synced${cs.first ? '' : ` since ${esc(sast(cs.since).slice(11))}`}` : 'passed', bad.length ? 'bad' : 'ok', 'sad if any self-test failed or the clock is not set (no GPS fix since start-up)', '', tstF.time)); }
     // Delivery over the selected time range; still to recover counts the last 3 days (all the tag keeps)
     const dpct = dl.sent ? dl.got / dl.sent : null;
-    const RANGE_TXT = { '24h': 'the last 24 hours', '7d': 'the last 7 days', '30d': 'the last 30 days' };
+    const RANGE_TXT = { '24h': 'the last 24 hours', '7d': 'the last 7 days', '30d': 'the last 30 days' }, RANGE_SHORT = { '24h': '24 h', '7d': '7 days', '30d': '30 days' };
     const mi = missItems(all.filter(f => rxTime(f) >= Date.now() / 1000 - 3 * 86400)).n, toRec = mi.waiting + mi.asked;
-    k.push(kpi('Delivery', dl.sent ? esc(Math.round(dl.got / dl.sent * 1000) / 10) : '–', dl.sent ? '%' : '', `${esc(dl.got)} of ${esc(dl.sent)} frames in ${esc(RANGE_TXT[range] || 'this period')}${dl.recovered ? `, ${esc(dl.recovered)} recovered` : ''}<br>${toRec ? `<b>${esc(toRec)}</b> frame${toRec === 1 ? '' : 's'} waiting to be recovered (${esc(mi.waiting)} queued · ${esc(mi.asked)} asked for)` : 'no frames waiting to be recovered'}${mi.gone ? ` · ${esc(mi.gone)} cannot come back` : ''} · <a href="#missing-card" style="color:inherit">list</a>`,
+    k.push(kpi('Delivery', dl.sent ? esc(Math.round(dl.got / dl.sent * 1000) / 10) : '–', dl.sent ? '%' : '', `${esc(dl.got)} of ${esc(dl.sent)} frames · ${esc(RANGE_SHORT[range] || 'period')}${dl.recovered ? ` · ${esc(dl.recovered)} recovered` : ''}<br>${toRec ? `<b>${esc(toRec)}</b> waiting to be recovered` : 'none waiting'} · <a href="#missing-card" style="color:inherit" title="${esc(`${mi.waiting} queued · ${mi.asked} asked for · ${mi.gone} cannot come back (last 3 days)`)}">list</a>`,
       dpct === null ? '' : dpct >= 0.9 ? 'ok' : dpct >= 0.75 ? 'warn' : 'bad', 'happy from 90% of frames received, sad under 75%; waiting to be recovered covers the last 3 days, all the tag keeps', dpct === null ? '' : deliveryGauge(dpct), last ? rxTime(last) : null));
-    k.push(kpi('Signal', rssi !== null ? esc(Math.round(rssi)) : '–', rssi !== null ? 'dBm' : '', rssi !== null ? `median over ${esc(RANGE_TXT[range] || 'this period')} · SNR ${esc(snr !== null ? snr.toFixed(1) : '–')} dB · ${esc(stations)} base station${stations === 1 ? '' : 's'}` : '',
+    k.push(kpi('Signal', rssi !== null ? esc(Math.round(rssi)) : '–', rssi !== null ? 'dBm' : '', rssi !== null ? `median ${esc(RANGE_SHORT[range] || '')} · SNR ${esc(snr !== null ? snr.toFixed(1) : '–')} dB · ${esc(stations)} station${stations === 1 ? '' : 's'}` : '',
       rssi === null ? '' : rssi >= -125 ? 'ok' : rssi >= -135 ? 'warn' : 'bad', 'median RSSI: happy from −125 dBm, sad below −135 dBm (frames start to go missing)', signalGauge(rssi), last ? rxTime(last) : null));
     const sw = sdWrite();
     if (sw) {
       const d = sw.h.d, res = d.last_sd, wait = d.days_waiting, { big, when } = sdText(sw);
-      k.push(kpi('Last SD write', esc(big), '', `${esc(when)} · ${esc(res)}${d.sd_free_pct !== null ? ` · ${esc(d.sd_free_pct)}% free` : ''}<br>${esc(wait)} day${wait === 1 ? '' : 's'} of data waiting in flash`,
+      k.push(kpi('Last SD write', esc(big), '', `${esc(res)}${d.sd_free_pct !== null ? ` · ${esc(d.sd_free_pct)}% free` : ''} · ${esc(wait)} day${wait === 1 ? '' : 's'} in flash`,
         res === 'failed' || res === 'no card' || sw.age >= 3 ? 'bad' : res === 'partial' || sw.age >= 2 ? 'warn' : 'ok',
         'the tag writes once a day (12:00 SAST) when the supply is at the full level; so-so at 2 days or a partial write, sad at 3 days, a failed write or no card', sdGauge(sw.age), sw.h.time));
     }
-    $('kpis').innerHTML = k.join('');
+    $('kpis').innerHTML = `<h2 class="lx-kpi-h">Animal</h2><div class="lx-kpis" aria-label="Animal">${ka.join('')}</div><h2 class="lx-kpi-h">Tag</h2><div class="lx-kpis" aria-label="Tag">${k.join('')}</div>`;
   }
   function renderHealth(F) {
     const H = F.filter(f => f.type === 'health');
