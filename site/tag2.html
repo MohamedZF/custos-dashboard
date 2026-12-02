@@ -311,7 +311,7 @@
   <div class="lx-grid">
     <div class="lx-card">
       <h3>A. Daily activity profile</h3>
-      <p class="lx-note">Mean activity score (0 still to 7) of the 15-minute cycles in each half hour of the day, SAST, from the activity frames: <span id="rose-n">–</span> cycles in this period.</p>
+      <p class="lx-note">Mean activity score (0 still to 7) of the 15-minute cycles in each half hour of the day, SAST, from the activity frames: <span id="rose-n">–</span> cycles in this period. The rings behind the wedges shade each activity level, from pale (0, still) to deep red (7).</p>
       <div class="lx-chart lx-rose" id="ch-rose"></div>
       <div class="lx-leg-inline" aria-label="Time of day (SAST)"></div>
     </div>
@@ -1044,7 +1044,10 @@
       .on('pointerleave', function () { d3.select(this).attr('fill', 'transparent'); t.style.display = 'none'; });
   }
 
-  // o (optional): slots per day (48 half hours by default), val, label, tip, radius
+  // Activity levels 0-7 as rings on the daily activity dial: level k spans k ± 0.5, pale yellow (still) to deep red (most active)
+  const ACT_BANDS = d3.range(8).map(k => [Math.max(0, k - 0.5), Math.min(7, k + 0.5), d3.interpolateYlOrRd(0.06 + k * 0.13)]);
+  // o (optional): slots per day (48 half hours by default), val, label, tip, radius,
+  // max (a fixed scale instead of fitting the data), ticks and tickFmt (ring labels), bands ([from, to, colour] rings behind the wedges)
   function drawRose(box, rows, o = {}) {
     const N = o.slots || 48, val = o.val || (d => d.mean);
     if (!rows.some(r => r.n)) return empty(box, 'No activity frames in this period.');
@@ -1052,8 +1055,10 @@
     const W = Math.max(280, box.clientWidth || 380), S = Math.min(W, 380), H = S;
     const cx = W / 2, cy = H / 2, R = S / 2 - 34;
     const svg = d3.select(box).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H).attr('role', 'img').attr('aria-label', o.label || 'Mean activity score by half hour of the day');
-    const r = d3.scaleLinear([0, Math.max(1, d3.max(rows, val) || 1)], [0, R]).nice();
-    const ticks = r.ticks(4).filter(v => v > 0);
+    const r = d3.scaleLinear([0, o.max || Math.max(1, d3.max(rows, val) || 1)], [0, R]); if (!o.max) r.nice();
+    const ticks = o.ticks || r.ticks(4).filter(v => v > 0);
+    const gb = svg.append('g').attr('transform', `translate(${cx},${cy})`);   // own layer, so the wedges below don't replace these
+    (o.bands || []).forEach(([a, b, c]) => gb.append('path').attr('d', d3.arc()({ innerRadius: r(a), outerRadius: r(b), startAngle: 0, endAngle: 2 * Math.PI })).attr('fill', c).attr('fill-opacity', 0.4));
     const g = svg.append('g').attr('transform', `translate(${cx},${cy})`);
     g.selectAll('circle.ring').data(ticks).join('circle').attr('r', d => r(d)).attr('fill', 'none').attr('stroke', 'var(--cds-chart-grid)');
     g.append('circle').attr('r', R).attr('fill', 'none').attr('stroke', 'var(--cds-chart-axis)').attr('stroke-width', 1.5);
@@ -1073,8 +1078,15 @@
         t.style.left = Math.min(Math.max(0, px + 12), box.clientWidth - t.offsetWidth) + 'px'; t.style.top = Math.max(0, py - 10) + 'px';
       })
       .on('pointerleave', function () { d3.select(this).attr('fill-opacity', 0.85); t.style.display = 'none'; });
-    ticks.forEach(v => g.append('text').attr('class', 'lx-tick').attr('x', 4).attr('y', -r(v) - 3).text(d3.format('.1f')(v)));
+    ticks.forEach(v => g.append('text').attr('class', 'lx-tick').attr('x', 4).attr('y', -r(v) - 3).text((o.tickFmt || d3.format('.1f'))(v)));
     svg.append('text').attr('class', 'lx-tick').attr('x', 4).attr('y', 12).text(o.radius || 'Radius: mean activity score');
+    // o.mark: a time (seconds) to point at on the outer circle, e.g. the newest frame; its SAST time of day sets the angle
+    if (o.mark) {
+      const am = ((o.mark + 7200) % 86400) / 86400 * 2 * Math.PI, sx = Math.sin(am), sy = -Math.cos(am), px = -sy, py = sx;
+      g.append('line').attr('x2', sx * R).attr('y2', sy * R).attr('stroke', 'var(--color-fg)').attr('stroke-width', 1.2).attr('stroke-dasharray', '3 3').attr('opacity', 0.7);
+      g.append('path').attr('d', `M${sx * (R - 1)},${sy * (R - 1)} L${sx * (R + 11) + px * 6},${sy * (R + 11) + py * 6} L${sx * (R + 11) - px * 6},${sy * (R + 11) - py * 6} Z`).attr('fill', 'var(--color-fg)');
+      svg.append('text').attr('class', 'lx-tick').attr('x', W - 4).attr('y', 12).attr('text-anchor', 'end').attr('font-weight', 600).style('fill', 'var(--color-fg)').text(`▲ latest ${sast(o.mark).slice(11)}`);
+    }
   }
 
   const bmap = { map: null, layer: null, views: {}, view: 'all', fitted: false };
@@ -1141,7 +1153,8 @@
     const B = behaviour(F);
     const rows = d3.range(48).map(k => { const c = B.cycles.filter(x => x.hh === k); return { k, h: Math.floor(k / 2), n: c.length, active: c.filter(x => x.a > 0).length, mean: c.length ? d3.mean(c, x => x.a) : 0 }; });
     $('rose-n').textContent = B.cycles.length;
-    drawRose($('ch-rose'), rows);
+    drawRose($('ch-rose'), rows, { max: 7, ticks: d3.range(1, 8), tickFmt: d3.format('d'), bands: ACT_BANDS, radius: 'Radius: mean activity score (0–7)',
+      mark: d3.max(F.filter(f => f.type === 'acc' && f.d), f => f.time) });
     $('bmap-n').textContent = B.fixes.length ? `All ${B.fixes.length}` : 'No';
     drawBMap(B);
     document.querySelectorAll('.lx-leg-inline').forEach(el => { el.innerHTML = WINS.map(w => `<span><span class="lx-leg-dot" style="background:${w.color}"></span>${w.key} <span class="lx-leg-hours">${w.hours}</span></span>`).join(''); });
