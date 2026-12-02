@@ -35,6 +35,12 @@
 #dash-root .lx-thermo-fill { position: absolute; left: 0; right: 0; bottom: 0; background: var(--tc); transition: height var(--cds-dur-slow) ease; }
 #dash-root .lx-thermo-max { position: absolute; left: -1px; right: -1px; height: 0; border-top: 1px dashed var(--color-fg-muted); z-index: 1; }
 #dash-root .lx-thermo-bulb { width: 14px; height: 14px; margin-top: -2px; border-radius: 50%; background: var(--tc); border: 1px solid color-mix(in srgb, var(--tc) 70%, var(--color-fg)); }
+#dash-root .lx-g-battery .lx-thermo-tube { width: 12px; border: 1px solid color-mix(in srgb, var(--color-fg) 35%, transparent); border-radius: 3px; }
+#dash-root .lx-g-battery .lx-g-nub { width: 6px; height: 3px; border-radius: 1px 1px 0 0; background: color-mix(in srgb, var(--color-fg) 35%, transparent); }
+#dash-root .lx-g-bar .lx-thermo-tube { width: 10px; border-bottom: 1px solid var(--color-border-line); border-radius: 4px; }
+#dash-root .lx-sig { position: absolute; right: 11px; bottom: 14px; height: 30px; width: 22px; display: flex; align-items: flex-end; gap: 2px; cursor: help; }
+#dash-root .lx-sig i { flex: 1; border-radius: 1px; background: color-mix(in srgb, var(--color-fg) 12%, transparent); }
+#dash-root .lx-sig i.on { background: var(--tc); }
 @media (prefers-reduced-motion: reduce) { #dash-root .lx-thermo-fill { transition: none; } }
 @keyframes lx-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { #dash-root .lx-kpi.st-bad .lx-face { animation: none; } }
@@ -584,6 +590,43 @@
       + `<span class="lx-thermo-fill" style="height:${at(v).toFixed(1)}%"></span></span>`
       + `<span class="lx-thermo-bulb"></span></span>`;
   }
+  // Vertical bar gauge for the right of a tile (same place as the thermometer).
+  // bands: [{ to, c, name }] in rising order; marks: [{ v, title }] drawn as dashed lines.
+  function vbar(v, { lo, hi, bands, marks = [], shape = '', label, legend }) {
+    if (v === null || v === undefined || !isFinite(v)) return '';
+    const at = t => Math.max(0, Math.min(100, (t - lo) / (hi - lo) * 100));
+    const band = bands.find(b => v < b.to) || bands[bands.length - 1];
+    let from = 0; const stops = bands.map(b => { const s = `color-mix(in srgb, ${b.c} 22%, transparent) ${from.toFixed(1)}% ${at(b.to).toFixed(1)}%`; from = at(b.to); return s; }).join(', ');
+    return `<span class="lx-thermo${shape ? ' lx-g-' + shape : ''}" role="img" aria-label="${esc(`${label}: ${band.name}. ${legend}`)}" title="${esc(`${label}: ${band.name}\n${legend}`)}" style="--tc:${band.c}">`
+      + (shape === 'battery' ? '<span class="lx-g-nub"></span>' : '')
+      + `<span class="lx-thermo-tube" style="background:linear-gradient(to top, ${stops})">`
+      + marks.map(m => `<span class="lx-thermo-max" style="bottom:${at(m.v).toFixed(1)}%"></span>`).join('')
+      + `<span class="lx-thermo-fill" style="height:${at(v).toFixed(1)}%"></span></span></span>`;
+  }
+  // Supply: battery bar over the supercap's working range, banded by the default CONFIG.TXT levels
+  // (same edges as the power card's level strip). The dashed line is the lowest reading this hour.
+  function supplyGauge(mv, minMv) {
+    const B = [{ to: 2800, c: 'var(--color-bad)', name: 'hold or survival level' }, { to: 3000, c: 'var(--color-bad)', name: 'reduced level' },
+      { to: 3400, c: 'var(--color-warn)', name: 'no_sd level' }, { to: Infinity, c: 'var(--color-ok)', name: 'full level' }];
+    return vbar(mv, { lo: 2650, hi: PW.vmax, bands: B, shape: 'battery', label: `${vfmt(mv)} V`,
+      marks: minMv !== null && minMv !== undefined && minMv < mv ? [{ v: minMv }] : [],
+      legend: `Scale 2.65 to ${(PW.vmax / 1000).toFixed(2)} V: full from 3.40 · no_sd 3.00–3.40 · reduced 2.80–3.00 · survival/hold below 2.80${minMv !== null && minMv !== undefined && minMv < mv ? ` · dashed line: lowest this hour (${vfmt(minMv)} V)` : ''}` });
+  }
+  // Delivery: share of frames received, 0–100 %.
+  function deliveryGauge(p) {
+    return vbar(p * 100, { lo: 0, hi: 100, shape: 'bar', label: `${Math.round(p * 1000) / 10}% received`,
+      bands: [{ to: 75, c: 'var(--color-bad)', name: 'many frames missing' }, { to: 90, c: 'var(--color-warn)', name: 'some frames missing' }, { to: Infinity, c: 'var(--color-ok)', name: 'good' }],
+      marks: [{ v: 90 }], legend: 'Good from 90% (dashed line), so-so 75–90%, poor below 75%' });
+  }
+  // Signal: five rising bars, like a phone. Each lit bar is one step of median RSSI.
+  const SIG_STEPS = [-140, -135, -125, -120, -115];
+  function signalGauge(rssi) {
+    if (rssi === null || rssi === undefined || !isFinite(rssi)) return '';
+    const n = SIG_STEPS.filter(s => rssi >= s).length, c = rssi >= -125 ? 'var(--color-ok)' : rssi >= -135 ? 'var(--color-warn)' : 'var(--color-bad)';
+    const legend = 'One bar each from −140, −135, −125, −120 and −115 dBm. Good from −125 dBm, so-so to −135, frames start to go missing below −135';
+    return `<span class="lx-sig" role="img" aria-label="${esc(`${n} of 5 bars. ${legend}`)}" title="${esc(`${Math.round(rssi)} dBm: ${n} of 5 bars\n${legend}`)}" style="--tc:${c}">`
+      + SIG_STEPS.map((s, i) => `<i class="${i < n ? 'on' : ''}" style="height:${30 + i * 17.5}%"></i>`).join('') + '</span>';
+  }
   // In the order Sigfox received them (resends included, as they are transmissions too)
   // Sequence numbers taken by the module's downlink acknowledgement (from the downlink server):
   // never a frame, so not counted as lost
@@ -652,8 +695,8 @@
     k.push(kpi('Last frame', last ? esc(ago(rxTime(last))) : '–', '', last ? `${esc(sast(rxTime(last)))} · ${esc(TYPE[last.type] || 'unknown')}${last.recovered ? ' (recovered)' : ''} · seq ${esc(last.seq)}` : 'No frames yet',
       !last ? 'bad' : silent > 45 ? 'bad' : silent > 20 ? 'warn' : 'ok', 'a frame is due every 15 min; so-so after 20 min, sad after 45'));
     const supLv = h ? h.d.level : null, supSt = supLv === null ? '' : supLv === 0 ? 'ok' : supLv === 1 ? 'warn' : 'bad';
-    if (h) k.push(kpi('Supply', esc(vfmt(h.d.supply_mv)), 'V', `lowest this hour ${esc(vfmt(h.d.supply_min_mv))} V · level ${esc(h.d.level)} (${esc(LEVELS[h.d.level] || '?')})<br>updated ${esc(sast(h.time).slice(11))} (${esc(ago(h.time))})`, supSt, 'happy at the full level, so-so at no_sd, sad at reduced or lower'));
-    else if (p) k.push(kpi('Supply', esc(vfmt(p.d.battery_mv)), 'V', `about, from a ${esc(TYPE[p.type].toLowerCase())} frame (100 mV steps)<br>updated ${esc(sast(p.time).slice(11))} (${esc(ago(p.time))})`, p.d.battery_mv >= 3400 ? 'ok' : p.d.battery_mv >= 3000 ? 'warn' : 'bad', 'from the default level thresholds'));
+    if (h) k.push(kpi('Supply', esc(vfmt(h.d.supply_mv)), 'V', `lowest this hour ${esc(vfmt(h.d.supply_min_mv))} V · level ${esc(h.d.level)} (${esc(LEVELS[h.d.level] || '?')})<br>updated ${esc(sast(h.time).slice(11))} (${esc(ago(h.time))})`, supSt, 'happy at the full level, so-so at no_sd, sad at reduced or lower', supplyGauge(h.d.supply_mv, h.d.supply_min_mv)));
+    else if (p) k.push(kpi('Supply', esc(vfmt(p.d.battery_mv)), 'V', `about, from a ${esc(TYPE[p.type].toLowerCase())} frame (100 mV steps)<br>updated ${esc(sast(p.time).slice(11))} (${esc(ago(p.time))})`, p.d.battery_mv >= 3400 ? 'ok' : p.d.battery_mv >= 3000 ? 'warn' : 'bad', 'from the default level thresholds', supplyGauge(p.d.battery_mv, null)));
     else k.push(kpi('Supply', '–', '', 'No health frame yet'));
     const pmv = h ? h.d.supply_mv : p ? p.d.battery_mv : null;
     if (pmv !== null) {
@@ -684,9 +727,9 @@
     if (tstF) { const cs = clockState(), bad = Object.entries(tstF.d.tests).filter(([, v]) => !v).map(([n]) => n); if (cs && !cs.ok) bad.push('clock not synced'); const n = cs ? 7 : 6; k.push(kpi('Self-tests', bad.length ? `${n - bad.length} of ${n}` : `All ${n}`, '', bad.length ? `failed: ${esc(bad.join(', '))}` : cs ? `passed · clock synced${cs.first ? '' : ` since ${esc(sast(cs.since).slice(11))}`}` : 'passed', bad.length ? 'bad' : 'ok', 'sad if any self-test failed or the clock is not set (no GPS fix since start-up)')); }
     const dpct = dl.sent ? dl.got / dl.sent : null;
     k.push(kpi('Delivery', dl.sent ? esc(Math.round(dl.got / dl.sent * 1000) / 10) : '–', dl.sent ? '%' : '', `${esc(dl.got)} of ${esc(dl.sent)} frames in this period${dl.recovered ? `, ${esc(dl.recovered)} recovered` : ''}`,
-      dpct === null ? '' : dpct >= 0.9 ? 'ok' : dpct >= 0.75 ? 'warn' : 'bad', 'happy from 90% of frames received, sad under 75%'));
+      dpct === null ? '' : dpct >= 0.9 ? 'ok' : dpct >= 0.75 ? 'warn' : 'bad', 'happy from 90% of frames received, sad under 75%', dpct === null ? '' : deliveryGauge(dpct)));
     k.push(kpi('Signal', rssi !== null ? esc(Math.round(rssi)) : '–', rssi !== null ? 'dBm' : '', rssi !== null ? `median · SNR ${esc(snr !== null ? snr.toFixed(1) : '–')} dB · ${esc(stations)} base station${stations === 1 ? '' : 's'}` : '',
-      rssi === null ? '' : rssi >= -125 ? 'ok' : rssi >= -135 ? 'warn' : 'bad', 'median RSSI: happy from −125 dBm, sad below −135 dBm (frames start to go missing)'));
+      rssi === null ? '' : rssi >= -125 ? 'ok' : rssi >= -135 ? 'warn' : 'bad', 'median RSSI: happy from −125 dBm, sad below −135 dBm (frames start to go missing)', signalGauge(rssi)));
     const sw = sdWrite();
     if (sw) {
       const d = sw.h.d, res = d.last_sd, wait = d.days_waiting, { big, when } = sdText(sw);
