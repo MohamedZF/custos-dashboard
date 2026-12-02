@@ -41,6 +41,16 @@
 #dash-root .lx-sig { position: absolute; right: 11px; bottom: 14px; height: 30px; width: 22px; display: flex; align-items: flex-end; gap: 2px; cursor: help; }
 #dash-root .lx-sig i { flex: 1; border-radius: 1px; background: color-mix(in srgb, var(--color-fg) 12%, transparent); }
 #dash-root .lx-sig i.on { background: var(--tc); }
+#dash-root .lx-thermo-tick { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid color-mix(in srgb, var(--color-fg) 45%, transparent); z-index: 1; }
+#dash-root .lx-grade { position: relative; margin-top: auto; margin-right: -18px; padding-top: 8px; height: 40px; flex-shrink: 0; cursor: help; }
+#dash-root .lx-kpi:has(.lx-grade) .lx-thermo { bottom: 54px; }
+#dash-root .lx-kpi:has(.lx-grade) .lx-sig { bottom: 56px; }
+#dash-root .lx-grade-bar { position: relative; height: 8px; }
+#dash-root .lx-grade-bar i { position: absolute; top: 0; bottom: 0; border-radius: 2px; }
+#dash-root .lx-grade-ptr { position: absolute; top: 18px; width: 0; height: 0; margin-left: -4px; border: 4px solid transparent; border-top: 0; border-bottom: 6px solid var(--color-fg); }
+#dash-root .lx-grade-lab { position: absolute; left: 0; right: 0; top: 25px; height: 12px; font-size: 10px; line-height: 12px; color: var(--color-fg-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#dash-root .lx-grade-lab > span { position: absolute; transform: translateX(-50%); }
+#dash-root .lx-grade-u { position: absolute; left: 100%; white-space: pre; }
 @media (prefers-reduced-motion: reduce) { #dash-root .lx-thermo-fill { transition: none; } }
 @keyframes lx-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { #dash-root .lx-kpi.st-bad .lx-face { animation: none; } }
@@ -586,9 +596,11 @@
     const legend = 'Capacitor range (−20 to 65 °C): below 0 cold · 0–45 fine · 45–55 warm, shorter life · 55–65 hot · above 65 past the rating';
     return `<span class="lx-thermo" role="img" aria-label="${esc(`${v} °C, ${band.name}. ${legend}`)}" title="${esc(`${v} °C: ${band.name}\n${legend}`)}" style="--tc:${band.c}">`
       + `<span class="lx-thermo-tube" style="background:linear-gradient(to top, ${stops})">`
+      + T.bands.slice(0, -2).map(b => `<span class="lx-thermo-tick" style="bottom:${at(b.to).toFixed(1)}%"></span>`).join('')
       + `<span class="lx-thermo-max" style="bottom:${at(T.max).toFixed(1)}%"></span>`
       + `<span class="lx-thermo-fill" style="height:${at(v).toFixed(1)}%"></span></span>`
-      + `<span class="lx-thermo-bulb"></span></span>`;
+      + `<span class="lx-thermo-bulb"></span></span>`
+      + grade(v, { lo: T.lo, hi: T.hi, bands: T.bands, fmt: t => String(t), unit: '°C', incl: true });
   }
   // Vertical bar gauge for the right of a tile (same place as the thermometer).
   // bands: [{ to, c, name }] in rising order; marks: [{ v, title }] drawn as dashed lines.
@@ -600,6 +612,7 @@
     return `<span class="lx-thermo${shape ? ' lx-g-' + shape : ''}" role="img" aria-label="${esc(`${label}: ${band.name}. ${legend}`)}" title="${esc(`${label}: ${band.name}\n${legend}`)}" style="--tc:${band.c}">`
       + (shape === 'battery' ? '<span class="lx-g-nub"></span>' : '')
       + `<span class="lx-thermo-tube" style="background:linear-gradient(to top, ${stops})">`
+      + bands.slice(0, -1).map(b => `<span class="lx-thermo-tick" style="bottom:${at(b.to).toFixed(1)}%"></span>`).join('')
       + marks.map(m => `<span class="lx-thermo-max" style="bottom:${at(m.v).toFixed(1)}%"></span>`).join('')
       + `<span class="lx-thermo-fill" style="height:${at(v).toFixed(1)}%"></span></span></span>`;
   }
@@ -610,13 +623,16 @@
       { to: 3400, c: 'var(--color-warn)', name: 'no_sd level' }, { to: Infinity, c: 'var(--color-ok)', name: 'full level' }];
     return vbar(mv, { lo: 2650, hi: PW.vmax, bands: B, shape: 'battery', label: `${vfmt(mv)} V`,
       marks: minMv !== null && minMv !== undefined && minMv < mv ? [{ v: minMv }] : [],
-      legend: `Scale 2.65 to ${(PW.vmax / 1000).toFixed(2)} V: full from 3.40 · no_sd 3.00–3.40 · reduced 2.80–3.00 · survival/hold below 2.80${minMv !== null && minMv !== undefined && minMv < mv ? ` · dashed line: lowest this hour (${vfmt(minMv)} V)` : ''}` });
+      legend: `Scale 2.65 to ${(PW.vmax / 1000).toFixed(2)} V: full from 3.40 · no_sd 3.00–3.40 · reduced 2.80–3.00 · survival/hold below 2.80${minMv !== null && minMv !== undefined && minMv < mv ? ` · dashed line: lowest this hour (${vfmt(minMv)} V)` : ''}` })
+      + grade(mv, { lo: 2650, hi: PW.vmax, bands: [{ to: 2800, c: 'var(--color-bad)', name: 'survival or hold level' }, { to: 3000, c: 'var(--color-bad)', name: 'reduced level' },
+        { to: 3400, c: 'var(--color-warn)', name: 'no_sd level' }, { to: Infinity, c: 'var(--color-ok)', name: 'full level' }], fmt: m => (m / 1000).toFixed(1), unit: 'V' });
   }
   // Delivery: share of frames received, 0–100 %.
   function deliveryGauge(p) {
     return vbar(p * 100, { lo: 0, hi: 100, shape: 'bar', label: `${Math.round(p * 1000) / 10}% received`,
       bands: [{ to: 75, c: 'var(--color-bad)', name: 'many frames missing' }, { to: 90, c: 'var(--color-warn)', name: 'some frames missing' }, { to: Infinity, c: 'var(--color-ok)', name: 'good' }],
-      marks: [{ v: 90 }], legend: 'Good from 90% (dashed line), so-so 75–90%, poor below 75%' });
+      marks: [], legend: 'Good from 90%, so-so 75–90%, poor below 75%' })
+      + grade(p * 100, { lo: 0, hi: 100, bands: [{ to: 75, c: 'var(--color-bad)', name: 'poor' }, { to: 90, c: 'var(--color-warn)', name: 'so-so' }, { to: Infinity, c: 'var(--color-ok)', name: 'good' }], fmt: x => String(x), unit: '%' });
   }
   // Signal: five rising bars, like a phone. Each lit bar is one step of median RSSI.
   const SIG_STEPS = [-140, -135, -125, -120, -115];
@@ -625,7 +641,23 @@
     const n = SIG_STEPS.filter(s => rssi >= s).length, c = rssi >= -125 ? 'var(--color-ok)' : rssi >= -135 ? 'var(--color-warn)' : 'var(--color-bad)';
     const legend = 'One bar each from −140, −135, −125, −120 and −115 dBm. Good from −125 dBm, so-so to −135, frames start to go missing below −135';
     return `<span class="lx-sig" role="img" aria-label="${esc(`${n} of 5 bars. ${legend}`)}" title="${esc(`${Math.round(rssi)} dBm: ${n} of 5 bars\n${legend}`)}" style="--tc:${c}">`
-      + SIG_STEPS.map((s, i) => `<i class="${i < n ? 'on' : ''}" style="height:${30 + i * 17.5}%"></i>`).join('') + '</span>';
+      + SIG_STEPS.map((s, i) => `<i class="${i < n ? 'on' : ''}" style="height:${30 + i * 17.5}%"></i>`).join('') + '</span>'
+      + grade(rssi, { lo: -150, hi: -110, bands: [{ to: -135, c: 'var(--color-bad)', name: 'weak: frames start to go missing' }, { to: -125, c: 'var(--color-warn)', name: 'so-so' }, { to: Infinity, c: 'var(--color-ok)', name: 'good' }], fmt: x => String(x).replace('-', '−'), unit: 'dBm' });
+  }
+  // Graded scale under a tile, in the style of the power card's level strip: segments to scale,
+  // the band the reading is in drawn solid (others faded), the colour-change values below, ▲ at the reading.
+  // bands: [{ to, c, name }] rising; a reading v is in the first band with v < to (or v <= to when incl).
+  function grade(v, { lo, hi, bands, fmt, unit, incl = false }) {
+    if (v === null || v === undefined || !isFinite(v)) return '';
+    const at = t => Math.max(0, Math.min(100, (t - lo) / (hi - lo) * 100));
+    const cur = bands.findIndex(b => incl ? v <= b.to : v < b.to);
+    let from = lo; const segs = bands.map((b, i) => { const a = at(from), z = at(b.to); from = b.to;
+      return `<i style="left:${a.toFixed(1)}%;width:calc(${(z - a).toFixed(1)}% - 1px);background:${b.c};opacity:${i === cur ? 0.9 : 0.3}"></i>`; }).join('');
+    const edges = bands.slice(0, -1).map(b => b.to);
+    const legend = bands.map((b, i) => `${i === 0 ? `below ${fmt(b.to)} ${unit}` : i === bands.length - 1 ? `${fmt(bands[i - 1].to)} ${unit} and up` : `${fmt(bands[i - 1].to)} to ${fmt(b.to)} ${unit}`}: ${b.name}`).join('\n');
+    return `<div class="lx-grade" title="${esc('When the colour changes:\n' + legend)}" role="img" aria-label="${esc('Scale: ' + legend.replace(/\n/g, '; '))}">`
+      + `<div class="lx-grade-bar">${segs}</div><span class="lx-grade-ptr" style="left:${at(v).toFixed(1)}%"></span>`
+      + `<div class="lx-grade-lab">${edges.map((e, i) => `<span style="left:${at(e).toFixed(1)}%">${esc(fmt(e))}${i === edges.length - 1 ? `<span class="lx-grade-u"> ${esc(unit)}</span>` : ''}</span>`).join('')}</div></div>`;
   }
   // In the order Sigfox received them (resends included, as they are transmissions too)
   // Sequence numbers taken by the module's downlink acknowledgement (from the downlink server):
