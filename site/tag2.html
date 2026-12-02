@@ -315,7 +315,7 @@
   <div class="lx-grid">
     <div class="lx-card">
       <h3>A. Daily activity profile</h3>
-      <p class="lx-note">Mean movement of the 15-minute cycles in each half hour of the day, SAST, from the activity frames: <span id="rose-n">–</span> cycles in this period. Rings at 5, 20 and 80 mg mark where low, medium and high start; the radius is on a log scale, so low movement stays visible.</p>
+      <p class="lx-note">Mean activity score (0 still to 7) of the 15-minute cycles in each half hour of the day, SAST, from the activity frames: <span id="rose-n">–</span> cycles in this period. The radius is on a log scale (0 to 7), so low activity stays visible.</p>
       <div class="lx-chart lx-rose" id="ch-rose"></div>
       <div class="lx-leg-inline" aria-label="Time of day (SAST)"></div>
     </div>
@@ -1147,7 +1147,7 @@
     g.selectAll('path').data(rows.filter(d => d.n)).join('path').attr('d', arc).attr('fill', d => winColor(winOf(d.h).key)).attr('fill-opacity', 0.85)
       .on('pointerenter', function (ev, d) {
         d3.select(this).attr('fill-opacity', 1);
-        t.innerHTML = o.tip ? o.tip(d) : `<div class="lx-tip-h">${halfText(d.k)}–${halfText((d.k + 1) % 48)} SAST · ${winOf(d.h).key}</div><div>Mean movement <b>${actMeanTxt(d.mean)}</b>${d.n ? ` (${ACT_MG_TXT[Math.round(d.mean)]})` : ''}</div><div>${d.n} cycles · ${d.active} with movement</div>`;
+        t.innerHTML = o.tip ? o.tip(d) : `<div class="lx-tip-h">${halfText(d.k)}–${halfText((d.k + 1) % 48)} SAST · ${winOf(d.h).key}</div><div>Mean activity <b>${d.mean.toFixed(2)}</b> of 7 · ${actMeanTxt(d.mean)}</div><div>${d.n} cycles · ${d.active} with movement</div>`;
         t.style.display = 'block';
         const [px, py] = d3.pointer(ev, box);
         t.style.left = Math.min(Math.max(0, px + 12), box.clientWidth - t.offsetWidth) + 'px'; t.style.top = Math.max(0, py - 10) + 'px';
@@ -1227,7 +1227,7 @@
     const B = behaviour(F);
     const rows = d3.range(48).map(k => { const c = B.cycles.filter(x => x.hh === k); return { k, h: Math.floor(k / 2), n: c.length, active: c.filter(x => x.a > 0).length, mean: c.length ? d3.mean(c, x => x.a) : 0 }; });
     $('rose-n').textContent = B.cycles.length;
-    drawRose($('ch-rose'), rows, { max: 7, log: 0.5, ticks: [1, 3, 5], tickFmt: v => ({ 1: '5', 3: '20', 5: '80 mg' })[v], radius: 'Radius: mean movement (log scale)',
+    drawRose($('ch-rose'), rows, { max: 7, log: 0.5, ticks: [0.5, 1, 2, 3, 5, 7], tickFmt: v => String(v), radius: 'Radius: mean activity score (0–7, log scale)',
       mark: d3.max(F.filter(f => f.type === 'acc' && f.d), f => f.time) });
     $('bmap-n').textContent = B.fixes.length ? `All ${B.fixes.length}` : 'No';
     drawBMap(B);
