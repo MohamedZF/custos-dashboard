@@ -303,7 +303,7 @@
 
   <h2 class="lx-sec" id="sec-activity">Activity</h2>
   <div class="lx-grid">
-    <div class="lx-card"><h3>Movement per 15-minute cycle</h3><p class="lx-note">How much the animal moved in each 15-minute cycle: the mean change of its acceleration in mg (thousandths of g; turning does not count), from the activity frames, each covering the hour's four cycles. Levels, the same everywhere on this page: <b>none</b> under 5 mg (about the sensor's resting noise, marked ⚠), <b>low</b> 5–20 mg, <b>medium</b> 20–80 mg (about walking), <b>high</b> 80 mg and up. The tag sends it as a 0–7 code on a doubling scale (from firmware 0.8.11). Older frames, marked "old scale", carry Prof. Meyer's index (turning included), the median of the cycle's readings.</p>
+    <div class="lx-card"><h3>Movement per 15-minute cycle</h3><p class="lx-note">How much the animal moved in each 15-minute cycle: the mean change of its acceleration in mg (thousandths of g; turning does not count), from the activity frames, each covering the hour's four cycles. Levels, the same everywhere on this page: <b>none</b> under 5 mg (about the sensor's resting noise), <b>low</b> 5–20 mg, <b>medium</b> 20–80 mg (about walking), <b>high</b> 80 mg and up. The amber <b>Still</b> track under the chart marks every stretch of 30 minutes or more without movement (⚠ and its length; hover for the times). The tag sends movement as a 0–7 code on a doubling scale (from firmware 0.8.11). Older frames, marked "old scale", carry Prof. Meyer's index (turning included), the median of the cycle's readings.</p>
       <div class="lx-chart" id="ch-act"></div></div>
     <div class="lx-card"><h3>Posture (head angle)</h3><p class="lx-note">Not a movement measure: the angle the tag points at (head up is positive), lowest and highest in each cycle; a red dot marks a cycle where the pitch did not change at all (no movement). Orientation changes per hour, and the tag's latest still check.</p>
       <dl class="lx-facts" id="mort"></dl>
@@ -517,7 +517,9 @@
     if (!pts.length) return empty(box, opt.empty || 'Nothing in this period.');
     box.innerHTML = '';
     // opt.xTitle / opt.yTitle: axis titles (the chart grows to make room)
-    const W = Math.max(280, box.clientWidth || 400), H = (opt.height || 200) + (opt.xTitle ? 16 : 0), m = { l: opt.yTitle ? 62 : 46, r: 12, t: 8, b: opt.xTitle ? 40 : 24 };
+    // opt.strip: [{ a, b, label, tip }] time spans (s) drawn as a track under the time axis (e.g. still stretches)
+    const SH = opt.strip ? 22 : 0;
+    const W = Math.max(280, box.clientWidth || 400), H = (opt.height || 200) + (opt.xTitle ? 16 : 0) + SH, m = { l: opt.yTitle ? 62 : 46, r: 12, t: 8, b: (opt.xTitle ? 40 : 24) + SH };
     const from = Date.now() / 1000 - RANGES[range] * 3600, to = Date.now() / 1000;
     const x0 = d3.scaleTime().domain([new Date(from * 1000), new Date(to * 1000)]).range([m.l, W - m.r]);
     let xz = x0, k = 1;
@@ -536,6 +538,7 @@
     });
     svg.append('g').selectAll('line').data(opt.yticks || y.ticks(4)).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', d => y(d)).attr('y2', d => y(d)).attr('stroke', 'var(--cds-chart-grid)');
     svg.append('g').selectAll('text').data(opt.yticks || y.ticks(4)).join('text').attr('class', 'lx-tick').attr('x', m.l - 6).attr('y', d => y(d) + 4).attr('text-anchor', 'end').text(opt.yfmt || (d => d));
+    (opt.ylabels || []).forEach(l => svg.append('text').attr('class', 'lx-tick').attr('x', W - m.r - 2).attr('y', y(l.v) - 3).attr('text-anchor', 'end').attr('opacity', 0.75).text(l.label));
     svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', H - m.b).attr('y2', H - m.b).attr('stroke', 'var(--cds-chart-axis)');
     if (opt.xTitle) svg.append('text').attr('class', 'lx-tick').attr('x', (m.l + W - m.r) / 2).attr('y', H - 4).attr('text-anchor', 'middle').style('fill', 'var(--color-fg)').text(opt.xTitle);
     if (opt.yTitle) svg.append('text').attr('class', 'lx-tick').attr('transform', `translate(12,${(m.t + H - m.b) / 2}) rotate(-90)`).attr('text-anchor', 'middle').style('fill', 'var(--color-fg)').text(opt.yTitle);
@@ -574,6 +577,19 @@
         const mx = xz(new Date(md * 1000));
         gp.append('line').attr('x1', mx).attr('x2', mx).attr('y1', m.t).attr('y2', H - m.b).attr('stroke', 'var(--color-fg-muted)').attr('stroke-dasharray', '2 3').attr('opacity', 0.6);
         gp.append('text').attr('class', 'lx-tick').attr('x', mx + 3).attr('y', m.t + 8).text(d3.utcFormat('%a %d %b')(new Date((md + 7200) * 1000)));
+      }
+      if (opt.strip) {
+        const sy = H - m.b + 25;
+        gx.append('text').attr('class', 'lx-tick').attr('x', m.l - 6).attr('y', sy + 9).attr('text-anchor', 'end').text(opt.stripName || '');
+        gx.append('rect').attr('x', m.l).attr('width', W - m.l - m.r).attr('y', sy).attr('height', 12).attr('rx', 2).attr('fill', 'var(--cds-chart-grid)');
+        opt.strip.forEach(sp => {
+          const xa = Math.max(m.l, xz(new Date(sp.a * 1000))), xb = Math.min(W - m.r, xz(new Date(sp.b * 1000)));
+          if (xb <= xa) return;
+          const g = gx.append('g');
+          g.append('title').text(sp.tip || sp.label || '');
+          g.append('rect').attr('x', xa).attr('width', Math.max(2, xb - xa)).attr('y', sy).attr('height', 12).attr('rx', 2).attr('fill', 'var(--color-warn)').attr('fill-opacity', 0.85);
+          if (xb - xa >= 18) g.append('text').attr('x', xa + 3).attr('y', sy + 9.5).attr('font-size', 10).attr('font-weight', 600).attr('fill', 'var(--color-panel)').text(xb - xa >= 40 ? `⚠ ${sp.label}` : '⚠');
+        });
       }
       const todayD = Math.floor((Date.now() / 1000 + 7200) / 86400), dayOf = t => Math.floor((t + 7200) / 86400);
       const fade = p => (dayOf(p.t) === todayD ? 1 : 0.3);
@@ -970,13 +986,23 @@
   function renderActivity(F) {
     const A = F.filter(f => f.type === 'acc');
     const cyc = A.flatMap(f => f.d.act_median.map((a, i) => a === null ? null : { t: f.time - (3 - i) * 900, v: a, pmin: f.d.pitch_min_deg[i], pmax: f.d.pitch_max_deg[i], roll: f.d.roll_deg[i] }).filter(Boolean));
-    const bw = Math.max(2, Math.min(8, 600 / Math.max(1, RANGES[range] * 4)));
+    // bars about as wide as a cycle's slot, so neighbouring cycles touch
+    const slots = Math.max(1, RANGES[range] * 4), bw = Math.max(1.5, Math.min(14, (($('ch-act').clientWidth || 600) - 60) / slots * 0.9));
     const lvlSeries = ['None', 'Low', 'Medium', 'High'].map((n, b) => ({ name: n, color: ACT_COL[b], bars: true, bw, points: cyc.filter(c => actBand(c.v) === b).map(c => ({ ...c, v: Math.max(c.v, 0.15) })) }));
-    timeChart($('ch-act'), [...lvlSeries,
-      { name: 'No movement', color: 'var(--color-warn)', tri: true, points: cyc.filter(c => c.v === 0).map(c => ({ t: c.t, v: 0 })) }],
+    // Still stretches: 2 or more no-movement cycles in a row (30 min and longer), one segment each
+    const zs = [...cyc].sort((a, b) => a.t - b.t), still = [];
+    let run = null;
+    zs.forEach(c => {
+      if (c.v === 0 && run && c.t - run.last <= 960) { run.last = c.t; run.n++; }
+      else { if (run && run.n >= 2) still.push(run); run = c.v === 0 ? { first: c.t, last: c.t, n: 1 } : null; }
+    });
+    if (run && run.n >= 2) still.push(run);
+    const strip = still.map(r => { const a = r.first - 900, b = r.last, d = fmtDur((b - a) / 3600);
+      return { a, b, label: d, tip: `No movement ${sast(a).slice(5)} to ${sast(b).slice(11)} SAST (${d}, ${r.n} cycles under 5 mg)` }; });
+    timeChart($('ch-act'), lvlSeries,
       { empty: 'No activity frames in this period.', domain: [0, 7], yTitle: 'Movement (mg)', yticks: [0.5, 2.5, 4.5], yfmt: v => ({ 0.5: '5', 2.5: '20', 4.5: '80' })[v] ?? '',
-        bands: [[0, 0.5, ACT_COL[0], 'none'], [0.5, 2.5, ACT_COL[1], 'low'], [2.5, 4.5, ACT_COL[2], 'medium'], [4.5, 7, ACT_COL[3], 'high']],
-        tipfmt: (v, p) => p && p.s && p.s.tri ? '⚠ no movement' : actTxt(Math.round(v), p ? { time: p.t } : null), label: 'Movement per 15-minute cycle' });
+        ylabels: [{ v: 0.5, label: 'low' }, { v: 2.5, label: 'medium' }, { v: 4.5, label: 'high' }], strip, stripName: 'Still',
+        tipfmt: (v, p) => actTxt(Math.round(v), p ? { time: p.t } : null), label: 'Movement per 15-minute cycle' });
     timeChart($('ch-pitch'), [
       { name: 'Pitch max', color: 'var(--s4)', r: 2.5, points: cyc.map(c => ({ t: c.t, v: c.pmax })) },
       { name: 'Pitch min', color: 'var(--s6)', r: 2.5, points: cyc.map(c => ({ t: c.t, v: c.pmin })) },
