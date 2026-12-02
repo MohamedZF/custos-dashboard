@@ -325,7 +325,7 @@
   </div>
   <div class="lx-card">
     <h3>B. GPS movement and site use</h3>
-    <p class="lx-note"><span id="bmap-n">–</span> fixes coloured by the time of day of the fix, with the movement track between ~100 m cells. Fixes at the same spot are merged; dot size shows how many. The newest fix has a dark ring. Hover a dot for details.</p>
+    <p class="lx-note"><span id="bmap-n">–</span> fixes coloured by the time of day of the fix, shown as points only (no track lines). Fixes at the same spot are merged; dot size shows how many. The newest fix has a dark ring. Hover a dot for details.</p>
     <div class="lx-zoom-btns" role="group" aria-label="Map view">
       <button type="button" data-view="all" aria-pressed="true">Whole range</button><button type="button" data-view="a" id="view-a">Site 1</button><button type="button" data-view="b" id="view-b">Site 2</button><button type="button" data-view="last">Latest fix</button>
     </div>
@@ -1159,7 +1159,6 @@
     } else bmap.map.invalidateSize();
     const lay = bmap.layer; lay.clearLayers();
     const crit = cssColor('var(--cds-chart-status-critical)');
-    B.track.slice(1).forEach((b, i) => { const a = B.track[i]; L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { color: cssColor(winColor(b.w)), weight: 2, opacity: 0.6, interactive: false }).addTo(lay); });
     B.sites.forEach(s => L.circle([s.lat, s.lon], { radius: 150, color: crit, weight: 1, opacity: 0.6, fillColor: crit, fillOpacity: 0.12, interactive: false }).addTo(lay));
     const rN = d3.scaleSqrt([1, d3.max(B.dots, d => d.n) || 1], [4, 12]);
     B.dots.slice().sort((a, b) => b.n - a.n).forEach(d => {
