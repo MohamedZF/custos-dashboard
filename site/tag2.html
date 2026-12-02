@@ -29,6 +29,12 @@
 #dash-root .lx-kpi { position: relative; --st: transparent; border-top: 3px solid var(--st); background: color-mix(in srgb, var(--st) 5%, var(--color-panel)); }
 #dash-root .lx-kpi.st-ok { --st: var(--color-ok); } #dash-root .lx-kpi.st-warn { --st: var(--color-warn); } #dash-root .lx-kpi.st-bad { --st: var(--color-bad); }
 #dash-root .lx-kpi .lx-label { padding-right: 24px; }
+#dash-root a.lx-go { color: inherit; text-decoration: none; }
+#dash-root a.lx-go span { opacity: .55; }
+#dash-root a.lx-go:hover, #dash-root a.lx-go:focus-visible { color: var(--color-fg); text-decoration: underline; text-underline-offset: 2px; }
+#dash-root .lx-card.lx-flash { animation: lx-flash 1.6s ease-out; }
+@keyframes lx-flash { 0%, 30% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--s1) 45%, transparent); } 100% { box-shadow: 0 0 0 3px transparent; } }
+@media (prefers-reduced-motion: reduce) { #dash-root .lx-card.lx-flash { animation: none; } }
 #dash-root .lx-kpi .lx-upd { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); opacity: .8; margin-top: auto; padding-top: 2px; font-variant-numeric: tabular-nums; }
 #dash-root .lx-kpi .lx-grade + .lx-upd { margin-top: 0; }
 #dash-root .lx-clock { font-variant-numeric: tabular-nums; margin-left: var(--cds-gap-md); }
@@ -87,6 +93,15 @@
 #dash-root .lx-jump a { color: var(--color-fg-muted); text-decoration: none; border-bottom: 1px dotted currentColor; }
 #dash-root .lx-jump a:hover { color: var(--color-fg); }
 #dash-root .lx-sec { scroll-margin-top: 12px; }
+/* Fold triangles: every section heading and every card can be closed, like headings in a document */
+#dash-root .lx-fold { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; border-radius: 4px; }
+#dash-root .lx-fold:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+#dash-root .lx-fold-tri { display: inline-block; width: 12px; font-size: 11px; color: var(--color-fg-muted); transition: transform .15s ease; }
+#dash-root .is-folded > h3 .lx-fold-tri, #dash-root .lx-sec.is-folded .lx-fold-tri { transform: rotate(-90deg); }
+#dash-root .lx-card.is-folded > :not(h3) { display: none !important; }
+#dash-root .lx-card.is-folded { padding-bottom: var(--cds-pad-md); padding-top: var(--cds-pad-md); align-self: start; }
+#dash-root .lx-sec-hidden { display: none !important; }
+@media (prefers-reduced-motion: reduce) { #dash-root .lx-fold-tri { transition: none; } }
 #dash-root .lx-range-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
 #dash-root .lx-dl-open { font: inherit; font-size: var(--cds-font-size-body); margin-top: 14px; padding: 7px 14px; border: 1px solid var(--color-border-line); border-radius: 8px; background: var(--color-panel); color: var(--color-fg); cursor: pointer; display: inline-flex; gap: 8px; align-items: center; }
 #dash-root .lx-dl-open:hover { border-color: var(--color-fg); }
@@ -429,6 +444,15 @@
     return { big: `${wait - 1}–${wait} days`, ago: `${wait - 1}–${wait} days ago`, when: 'from the data waiting' };
   }
   const median = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  document.addEventListener('click', e => {
+    const a = e.target.closest && e.target.closest('a.lx-go'); if (!a) return;
+    const el = document.getElementById(a.dataset.go); if (!el) return;
+    e.preventDefault();
+    unfoldTo(el);
+    const card = el.closest('.lx-card') || el;
+    card.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    card.classList.remove('lx-flash'); void card.offsetWidth; card.classList.add('lx-flash');
+  });
   // Coordinates anywhere on the page link to the map (click handler next to the map code).
   const geo = (lat, lon) => `<a href="#bmap" class="lx-geo" data-lat="${+lat}" data-lon="${+lon}" title="Show on the map">${(+lat).toFixed(5)}, ${(+lon).toFixed(5)}</a>`;
   // For text that was already escaped: turns every "lat, lon" pair (5 decimals) into a map link.
@@ -589,9 +613,13 @@
   const face = (st, why) => st ? `<span class="lx-face" role="img" aria-label="${esc(FACE_WORD[st])}" title="${esc(FACE_WORD[st] + (why ? ': ' + why : ''))}"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="8.6" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="7.2" cy="8" r="1.1" fill="currentColor"/><circle cx="12.8" cy="8" r="1.1" fill="currentColor"/><path d="${FACE_MOUTH[st]}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>` : '';
   // Every tile ends with when its data was last updated (kept current by the clock tick)
   const updTxt = t => `updated ${sast(t).slice(11)} · ${ago(t)}`;
+  // Each top tile's title links to its section further down (the card holding that element).
+  const GO = { 'Position': 'bmap', 'Activity': 'ch-act', 'Last frame': 'slots', 'Supply': 'ch-supply', 'Reporting left, no sun': 'pw-gauge',
+    'Temperature': 'ch-temp', 'GPS': 'fixes', 'Self-tests': 'tests', 'Delivery': 'link-facts', 'Signal': 'ch-rssi' };
   function kpi(label, big, unit, sub, st, why, extra, at) {
     const cls = st === 'bad' ? 'lx-bad' : st === 'warn' ? 'lx-warn' : '';
-    return `<div class="lx-kpi${st ? ' st-' + st : ''}">${face(st, why)}<span class="lx-label">${esc(label)}</span><span class="lx-big ${cls}">${big}${unit ? `<span class="lx-unit">${esc(unit)}</span>` : ''}</span><span class="lx-sub">${sub || ''}</span>${extra || ''}${at ? `<span class="lx-upd" data-t="${Math.round(at)}">${esc(updTxt(at))}</span>` : ''}</div>`;
+    const lab = GO[label] ? `<a href="#${GO[label]}" class="lx-go" data-go="${GO[label]}" title="Go to the ${esc(label.toLowerCase())} section">${esc(label)}<span aria-hidden="true"> ↓</span></a>` : esc(label);
+    return `<div class="lx-kpi${st ? ' st-' + st : ''}">${face(st, why)}<span class="lx-label">${lab}</span><span class="lx-big ${cls}">${big}${unit ? `<span class="lx-unit">${esc(unit)}</span>` : ''}</span><span class="lx-sub">${sub || ''}</span>${extra || ''}${at ? `<span class="lx-upd" data-t="${Math.round(at)}">${esc(updTxt(at))}</span>` : ''}</div>`;
   }
   // Graded scales under the Supply, Temperature, Delivery and Signal tiles (see grade() below).
   // Temperature is scaled to the supercap (CDA LIB1620Q4R0407, 400 F 4 V): rated −20 to 65 °C,
@@ -1099,6 +1127,7 @@
     const a = e.target.closest && e.target.closest('a.lx-geo'); if (!a) return;
     e.preventDefault();
     const lat = +a.dataset.lat, lon = +a.dataset.lon, box = $('bmap');
+    unfoldTo(box);
     (box.closest('.lx-card') || box).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
     if (!bmap.map || !isFinite(lat) || !isFinite(lon)) return;
     bmap.view = ''; setPressed();
@@ -1765,6 +1794,45 @@
     if (meta) render();
   }));
   let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (meta) render(); }, 200); });
+  // ---------- fold triangles ----------
+  // A ▾ before every section heading (h2.lx-sec) and card title (.lx-card > h3) in the dashboard.
+  // A folded section hides everything up to the next section heading; a folded card keeps only its
+  // title. What is folded is remembered in this browser.
+  const FOLD_KEY = 'custos-tag2-folded';
+  let folded = new Set(); try { folded = new Set(JSON.parse(localStorage.getItem(FOLD_KEY) || '[]')); } catch (e) {}
+  const saveFold = () => { try { localStorage.setItem(FOLD_KEY, JSON.stringify([...folded])); } catch (e) {} };
+  const foldId = h => (h.tagName === 'H2' ? 's:' : 'c:') + h.textContent.replace(/[▾\s]+/g, ' ').trim();
+  const secBody = h => { const out = []; for (let n = h.nextElementSibling; n && !(n.tagName === 'H2' && n.classList.contains('lx-sec')) && n.tagName !== 'FOOTER' && n.id !== 'info-view'; n = n.nextElementSibling) out.push(n); return out; };
+  function setFold(h, on) {
+    const id = h.dataset.fold; if (on) folded.add(id); else folded.delete(id);
+    const btn = h.querySelector('.lx-fold'); if (btn) btn.setAttribute('aria-expanded', String(!on));
+    if (h.tagName === 'H2') { h.classList.toggle('is-folded', on); secBody(h).forEach(n => n.classList.toggle('lx-sec-hidden', on)); }
+    else h.parentElement.classList.toggle('is-folded', on);
+  }
+  function foldSetup() {
+    const root = document.querySelector('#dash-root .lx');
+    const heads = [...root.querySelectorAll('h2.lx-sec'), ...root.querySelectorAll('.lx-card > h3')].filter(h => !h.closest('#info-view, .lx-dl-block, dialog') && h.id !== 'info-title');
+    heads.forEach(h => {
+      if (h.dataset.fold) return;
+      h.dataset.fold = foldId(h);
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'lx-fold'; b.setAttribute('aria-expanded', 'true');
+      b.innerHTML = '<span class="lx-fold-tri" aria-hidden="true">▾</span>'; b.title = 'Show or hide';
+      while (h.firstChild) b.appendChild(h.firstChild);
+      h.appendChild(b);
+      b.addEventListener('click', () => { const on = !folded.has(h.dataset.fold); setFold(h, on); saveFold(); if (!on && meta) render(); });
+      if (folded.has(h.dataset.fold)) setFold(h, true);
+    });
+  }
+  // Open whatever hides an element (its section and its card), e.g. before a tile's link scrolls to it.
+  function unfoldTo(el) {
+    let changed = false;
+    const card = el.closest('.lx-card'); const ch = card && card.querySelector(':scope > h3[data-fold]');
+    if (ch && folded.has(ch.dataset.fold)) { setFold(ch, false); changed = true; }
+    let n = (card || el); while (n && n.parentElement && !n.parentElement.matches('#dash-root .lx')) n = n.parentElement;
+    for (let p = n && n.previousElementSibling; p; p = p.previousElementSibling) if (p.tagName === 'H2' && p.classList.contains('lx-sec')) { if (folded.has(p.dataset.fold)) { setFold(p, false); changed = true; } break; }
+    if (changed) { saveFold(); if (meta) render(); }
+  }
+  foldSetup();
   ui = CustosLock.mount({ content: document.querySelector('#dash-root .lx'), getBundle: async () => { if (!lastBundle) await load(); return lastBundle; }, onOpen: apply });
   if (!TAG) { ui.show('No tag chosen. Open this page from the list of tags.'); return; }
   setInterval(load, REFRESH_MS);
