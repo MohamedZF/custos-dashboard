@@ -323,8 +323,6 @@
     <div class="lx-card"><h3>GPS results</h3><p class="lx-note">What each position frame's search found. Indoors the tag hears no satellites and backs off to one search an hour. From firmware 0.8.12 the accuracy is the GPS's own estimate for the fix taken (±m, the class it falls in: 2, 3, 5, 8, 12, 20 or 50 m); the tag picks its fix by it (firmware 0.8.8 on), and a "poor fix" is one less accurate than the first step of the tag's accuracy curve (15 m with the quick settings). TTF is how long the GPS was on, settling included. Older frames show HDOP, which only rates the satellites' spread in the sky.</p>
       <dl class="lx-facts" id="gps-facts"></dl>
       <div class="lx-tbl-wrap" style="max-height:14rem"><table class="lx-tbl" id="fixes"></table></div></div>
-    <div class="lx-card"><h3>Fix rate by hour of day</h3><p class="lx-note">Share of position-frame searches that got a fix, by the hour of the search (SAST). Hover a bar for the median time to fix.</p>
-      <div class="lx-chart" id="ch-fix-hod"></div></div>
   </div>
 
   <h2 class="lx-sec" id="sec-link">Sigfox link</h2>
@@ -813,9 +811,6 @@
       <div><dt>No satellites / timed out</dt><dd>${esc(count('NO_SKY'))} / ${esc(count('NO_FIX'))}</dd></div><div><dt>Median time to fix</dt><dd>${ttf === null ? '–' : esc(ttf) + ' s'}</dd></div>`;
     const rows = [...fixes].reverse().slice(0, 50);
     $('fixes').innerHTML = rows.length ? '<thead><tr><th>Frame</th><th>Position</th><th class="lx-num">Accuracy</th><th class="lx-num">TTF</th></tr></thead><tbody>' + rows.map(f => `<tr><td>${esc(sast(f.time))}</td><td>${esc(f.d.position[0].toFixed(5))}, ${esc(f.d.position[1].toFixed(5))}</td><td class="lx-num">${esc(gpsQ(f))}</td><td class="lx-num">${esc(f.d.ttf_s)} s</td></tr>`).join('') + '</tbody>' : '<tbody><tr><td>No GPS fixes in this period.</td></tr></tbody>';
-    const B = behaviour(F);
-    hodBars($('ch-fix-hod'), d3.range(24).map(h => { const s = B.searches.filter(x => x.h === h), ok = s.filter(x => x.ok); return { k: h, v: s.length ? Math.round(ok.length / s.length * 100) : null, n: s.length, ok: ok.length, ttf: median(ok.map(x => x.ttf)) }; }),
-      { color: 'var(--s4)', max: 100, yfmt: v => v + '%', empty: 'No position frames in this period.', tip: d => d.n ? [`${d.v}% got a fix (${d.ok} of ${d.n})`, d.ok ? `median time to fix ${d.ttf} s` : 'no fixes'] : ['No searches'] });
   }
 
   // ---------- behaviour: time of day ----------
