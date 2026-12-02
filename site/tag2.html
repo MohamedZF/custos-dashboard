@@ -957,7 +957,7 @@
       { name: 'Pitch min', color: 'var(--s6)', r: 2.5, points: cyc.map(c => ({ t: c.t, v: c.pmin })) },
       // no movement: both dots in the same place (the pitch did not change in the cycle), drawn on top in red
       { name: 'No movement', color: 'var(--color-bad)', r: 3.5, points: cyc.filter(c => c.pmax !== null && c.pmax === c.pmin).map(c => ({ t: c.t, v: c.pmax })) },
-    ], { empty: 'No activity frames in this period.', domain: [-90, 90], tipfmt: v => (v > 0 ? '+' : '') + v + '°', height: 170, label: 'Pitch range per cycle' });
+    ], { empty: 'No activity frames in this period.', domain: [-90, 90], tipfmt: v => (v > 0 ? '+' : '') + v + '°', height: 170, label: 'Pitch range per cycle', hourGrid: true, lastMark: true });
     const mF = [...all].reverse().find(f => f.d && (f.type === 'health' || f.type === 'position'));
     const turns = A.reduce((s, f) => s + f.d.turns, 0);
     const hp = [...all].reverse().find(f => f.type === 'position');
