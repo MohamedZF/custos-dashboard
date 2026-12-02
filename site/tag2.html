@@ -788,7 +788,7 @@
     ], { empty: 'No health frames in this period.', minPad: 20, yfmt: v => (v / 1000).toFixed(2), tipfmt: v => vfmt(v) + ' V', label: 'Supply voltage over time', hourGrid: true, lastMark: true, bands: PW_BANDS,
       refs: [{ v: PW.vmax - PW.offset, label: `full charge (${(PW.vmax / 1000).toFixed(2)} V at the cap)` }] });
     timeChart($('ch-temp'), [{ name: 'Chip temperature', color: 'var(--s5)', line: true, points: H.map(f => ({ t: f.time, v: f.d.temp_c })) }],
-      { empty: 'No health frames in this period.', minPad: 2, tipfmt: v => v + ' °C', label: 'Temperature over time' });
+      { empty: 'No health frames in this period.', minPad: 2, tipfmt: v => v + ' °C', label: 'Temperature over time', hourGrid: true, lastMark: true });
     const tstF = [...all].reverse().find(f => f.d && f.d.tests), cs = clockState();
     $('tests').innerHTML = tstF ? Object.entries(tstF.d.tests).map(([n, ok]) => `<span class="lx-test ${ok ? 'ok' : 'bad'}">${ok ? '✓' : '✗'} ${esc(n)}</span>`).join('') + (cs ? `<span class="lx-test ${cs.ok ? 'ok' : 'bad'}" title="from the ${esc(TYPE[cs.f.type].toLowerCase())} frame at ${esc(sast(cs.f.time))}">${cs.ok ? '✓ clock synced' : '✗ clock not synced'}${cs.first ? '' : ` since ${esc(sast(cs.since).slice(11))}`}</span>` : '') + `<span class="lx-sub" style="align-self:center;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)">from ${esc(sast(tstF.time))}</span>` : '<span class="lx-empty" style="min-height:0">No health or position frame yet.</span>';
     const ev = [...H].reverse();
