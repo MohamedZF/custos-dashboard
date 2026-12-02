@@ -416,7 +416,8 @@
   // The card's big text and the line under it
   function sdText(sw) {
     const d = sw.h.d, wait = d.days_waiting ?? 0;
-    if (sw.to) return { big: ago(sw.to).replace(' ago', ''), ago: `about ${ago(sw.to)}`, when: `between ${sast(sw.from).slice(11)} and ${sast(sw.to).slice(11)}` };
+    // the write was somewhere in the hour before the frame that showed it: count from the start
+    if (sw.to) return { big: ago(sw.from).replace(' ago', ''), ago: `at most ${ago(sw.from)}`, when: `between ${sast(sw.from).slice(11)} and ${sast(sw.to).slice(11)}` };
     if (d.days_since_sd > 0) return { big: `Over ${d.days_since_sd} day${d.days_since_sd === 1 ? '' : 's'}`, ago: `over ${d.days_since_sd} day${d.days_since_sd === 1 ? '' : 's'} ago`, when: 'no write since' };
     if (wait <= 1) return { big: 'Under 1 day', ago: 'within the last day', when: 'within the last day' };
     return { big: `${wait - 1}–${wait} days`, ago: `${wait - 1}–${wait} days ago`, when: 'from the data waiting' };
