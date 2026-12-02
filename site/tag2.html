@@ -509,13 +509,26 @@
       const span = (xz.domain()[1] - xz.domain()[0]) / 1000;
       const xt = xz.ticks(Math.max(2, Math.floor(W / 110)));
       const xf = span <= 36 * 3600 ? d3.utcFormat('%H:%M') : span <= 5 * 86400 ? d3.utcFormat('%d %b %H:%M') : d3.utcFormat('%d %b');
-      gx.selectAll('text').data(xt).join('text').attr('class', 'lx-tick').attr('x', d => xz(d)).attr('y', H - 6).attr('text-anchor', 'middle').text(d => xf(new Date(+d + 2 * 3600e3)));
+      // opt.lastMark: mark the newest reading's time on the x axis; other labels near it are left out
+      const lastT = opt.lastMark ? d3.max(pts, p => p.t) : null, lastX = lastT !== null ? xz(new Date(lastT * 1000)) : null;
+      const showLast = lastX !== null && lastX >= m.l && lastX <= W - m.r, labX = showLast ? Math.min(W - m.r - 14, Math.max(m.l + 14, lastX)) : null, nearLast = x => showLast && Math.abs(x - labX) < 24;
+      // opt.hourGrid with the hours at least 16 px apart: the hour (SAST) under every hourly line instead of the usual labels
+      const hourLabels = opt.hourGrid && (xz(new Date(3600e3)) - xz(new Date(0))) >= 16;
+      if (!hourLabels) gx.selectAll('text').data(xt.filter(d => !nearLast(xz(d)))).join('text').attr('class', 'lx-tick').attr('x', d => xz(d)).attr('y', H - 6).attr('text-anchor', 'middle').text(d => xf(new Date(+d + 2 * 3600e3)));
+      if (showLast) {
+        gx.append('path').attr('d', `M${lastX},${H - m.b} l-4,6 h8 z`).attr('fill', 'var(--color-fg)');
+        gx.append('text').attr('class', 'lx-tick').attr('x', labX).attr('y', H - 6).attr('text-anchor', 'middle').attr('font-weight', 600).style('fill', 'var(--color-fg)').text(sast(lastT).slice(11));
+      }
       // Days (SAST): a dashed line and the date at each midnight; today's points in full colour,
       // earlier days faded so the newest stand out
       const [d0, d1] = xz.domain().map(d => +d / 1000);
       // opt.hourGrid: a faint line at every hour, while the hours are at least 3 px apart
       if (opt.hourGrid && (xz(new Date(3600e3)) - xz(new Date(0))) >= 3)
-        for (let hr = Math.ceil(d0 / 3600) * 3600; hr < d1; hr += 3600) { const hx = xz(new Date(hr * 1000)); gp.append('line').attr('x1', hx).attr('x2', hx).attr('y1', m.t).attr('y2', H - m.b).attr('stroke', 'var(--cds-chart-grid)'); }
+        for (let hr = Math.ceil(d0 / 3600) * 3600; hr < d1; hr += 3600) {
+          const hx = xz(new Date(hr * 1000));
+          gp.append('line').attr('x1', hx).attr('x2', hx).attr('y1', m.t).attr('y2', H - m.b).attr('stroke', 'var(--cds-chart-grid)');
+          if (hourLabels && !nearLast(hx) && hx >= m.l && hx <= W - m.r) gx.append('text').attr('class', 'lx-tick').attr('x', hx).attr('y', H - 6).attr('text-anchor', 'middle').text(Math.floor(((hr + 7200) % 86400) / 3600));
+        }
       for (let md = (Math.floor((d0 + 7200) / 86400) + 1) * 86400 - 7200; md < d1; md += 86400) {
         const mx = xz(new Date(md * 1000));
         gp.append('line').attr('x1', mx).attr('x2', mx).attr('y1', m.t).attr('y2', H - m.b).attr('stroke', 'var(--color-fg-muted)').attr('stroke-dasharray', '2 3').attr('opacity', 0.6);
@@ -774,7 +787,7 @@
     timeChart($('ch-supply'), [
       { name: 'Lowest that hour', color: 'var(--s2)', r: 2.5, points: H.map(f => ({ t: f.time, v: f.d.supply_min_mv })) },
       { name: 'Health', color: 'var(--s1)', line: true, points: H.map(f => ({ t: f.time, v: f.d.supply_mv })) },
-    ], { empty: 'No health frames in this period.', minPad: 20, yfmt: v => (v / 1000).toFixed(2), tipfmt: v => vfmt(v) + ' V', label: 'Supply voltage over time', hourGrid: true, bands: PW_BANDS,
+    ], { empty: 'No health frames in this period.', minPad: 20, yfmt: v => (v / 1000).toFixed(2), tipfmt: v => vfmt(v) + ' V', label: 'Supply voltage over time', hourGrid: true, lastMark: true, bands: PW_BANDS,
       refs: [{ v: PW.vmax - PW.offset, label: `full charge (${(PW.vmax / 1000).toFixed(2)} V at the cap)` }] });
     timeChart($('ch-temp'), [{ name: 'Chip temperature', color: 'var(--s5)', line: true, points: H.map(f => ({ t: f.time, v: f.d.temp_c })) }],
       { empty: 'No health frames in this period.', minPad: 2, tipfmt: v => v + ' °C', label: 'Temperature over time' });
