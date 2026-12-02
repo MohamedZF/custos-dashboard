@@ -311,7 +311,7 @@
   <div class="lx-grid">
     <div class="lx-card">
       <h3>A. Daily activity profile</h3>
-      <p class="lx-note">Mean activity score (0 still to 7) of the 15-minute cycles in each half hour of the day, SAST, from the activity frames: <span id="rose-n">–</span> cycles in this period. The rings behind the wedges shade each activity level, from pale (0, still) to deep red (7).</p>
+      <p class="lx-note">Mean activity score (0 still to 7) of the 15-minute cycles in each half hour of the day, SAST, from the activity frames: <span id="rose-n">–</span> cycles in this period. The radius is on a log scale (0 to 7), so low activity stays visible.</p>
       <div class="lx-chart lx-rose" id="ch-rose"></div>
       <div class="lx-leg-inline" aria-label="Time of day (SAST)"></div>
     </div>
@@ -1050,10 +1050,9 @@
       .on('pointerleave', function () { d3.select(this).attr('fill', 'transparent'); t.style.display = 'none'; });
   }
 
-  // Activity levels 0-7 as rings on the daily activity dial: level k spans k ± 0.5, pale yellow (still) to deep red (most active)
-  const ACT_BANDS = d3.range(8).map(k => [Math.max(0, k - 0.5), Math.min(7, k + 0.5), d3.interpolateYlOrRd(0.06 + k * 0.13)]);
   // o (optional): slots per day (48 half hours by default), val, label, tip, radius,
-  // max (a fixed scale instead of fitting the data), ticks and tickFmt (ring labels), bands ([from, to, colour] rings behind the wedges)
+  // max (a fixed scale instead of fitting the data), log (a log-like radius, symlog with this constant, finer at the low end),
+  // ticks and tickFmt (ring labels), bands ([from, to, colour] rings behind the wedges), mark (a time to point at)
   function drawRose(box, rows, o = {}) {
     const N = o.slots || 48, val = o.val || (d => d.mean);
     if (!rows.some(r => r.n)) return empty(box, 'No activity frames in this period.');
@@ -1061,7 +1060,7 @@
     const W = Math.max(280, box.clientWidth || 380), S = Math.min(W, 380), H = S;
     const cx = W / 2, cy = H / 2, R = S / 2 - 34;
     const svg = d3.select(box).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H).attr('role', 'img').attr('aria-label', o.label || 'Mean activity score by half hour of the day');
-    const r = d3.scaleLinear([0, o.max || Math.max(1, d3.max(rows, val) || 1)], [0, R]); if (!o.max) r.nice();
+    const r = (o.log ? d3.scaleSymlog().constant(o.log) : d3.scaleLinear()).domain([0, o.max || Math.max(1, d3.max(rows, val) || 1)]).range([0, R]); if (!o.max) r.nice();
     const ticks = o.ticks || r.ticks(4).filter(v => v > 0);
     const gb = svg.append('g').attr('transform', `translate(${cx},${cy})`);   // own layer, so the wedges below don't replace these
     (o.bands || []).forEach(([a, b, c]) => gb.append('path').attr('d', d3.arc()({ innerRadius: r(a), outerRadius: r(b), startAngle: 0, endAngle: 2 * Math.PI })).attr('fill', c).attr('fill-opacity', 0.4));
@@ -1159,7 +1158,7 @@
     const B = behaviour(F);
     const rows = d3.range(48).map(k => { const c = B.cycles.filter(x => x.hh === k); return { k, h: Math.floor(k / 2), n: c.length, active: c.filter(x => x.a > 0).length, mean: c.length ? d3.mean(c, x => x.a) : 0 }; });
     $('rose-n').textContent = B.cycles.length;
-    drawRose($('ch-rose'), rows, { max: 7, ticks: d3.range(1, 8), tickFmt: d3.format('d'), bands: ACT_BANDS, radius: 'Radius: mean activity score (0–7)',
+    drawRose($('ch-rose'), rows, { max: 7, log: 0.5, ticks: [0.5, 1, 2, 3, 5, 7], tickFmt: v => String(v), radius: 'Radius: mean activity score (0–7, log scale)',
       mark: d3.max(F.filter(f => f.type === 'acc' && f.d), f => f.time) });
     $('bmap-n').textContent = B.fixes.length ? `All ${B.fixes.length}` : 'No';
     drawBMap(B);
