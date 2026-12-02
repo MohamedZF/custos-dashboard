@@ -303,9 +303,9 @@
 
   <h2 class="lx-sec" id="sec-activity">Activity</h2>
   <div class="lx-grid">
-    <div class="lx-card"><h3>Activity score per 15-minute cycle</h3><p class="lx-note">How much the animal moved in each 15-minute cycle, 0 (still) to 7, from the activity frames; each frame covers the hour's four cycles. From firmware 0.8.11 it is the cycle's mean movement (the change of the total acceleration, so turning does not count) on a doubling scale: 0 under 5 mg, 1 = 5–10 mg, 2 = 10–20, 3 = 20–40 (about walking), 4 = 40–80, 5 = 80–160, 6 = 160–320, 7 = 320 mg and over (jogging and harder). Older frames, marked "old scale", carry Prof. Meyer's index (turning included), the median of the cycle's readings.</p>
+    <div class="lx-card"><h3>Movement per 15-minute cycle</h3><p class="lx-note">How much the animal moved in each 15-minute cycle: the mean change of its acceleration in mg (thousandths of g; turning does not count), from the activity frames, each covering the hour's four cycles. Levels, the same everywhere on this page: <b>none</b> under 5 mg (about the sensor's resting noise, marked ⚠), <b>low</b> 5–20 mg, <b>medium</b> 20–80 mg (about walking), <b>high</b> 80 mg and up. The tag sends it as a 0–7 code on a doubling scale (from firmware 0.8.11). Older frames, marked "old scale", carry Prof. Meyer's index (turning included), the median of the cycle's readings.</p>
       <div class="lx-chart" id="ch-act"></div></div>
-    <div class="lx-card"><h3>Posture and activity</h3><p class="lx-note">Pitch range per cycle (head up is positive); a red dot marks a cycle where the pitch did not change at all (no movement). Orientation changes per hour, and the tag's latest still check.</p>
+    <div class="lx-card"><h3>Posture (head angle)</h3><p class="lx-note">Not a movement measure: the angle the tag points at (head up is positive), lowest and highest in each cycle; a red dot marks a cycle where the pitch did not change at all (no movement). Orientation changes per hour, and the tag's latest still check.</p>
       <dl class="lx-facts" id="mort"></dl>
       <div class="lx-chart" id="ch-pitch"></div></div>
   </div>
@@ -315,7 +315,7 @@
   <div class="lx-grid">
     <div class="lx-card">
       <h3>A. Daily activity profile</h3>
-      <p class="lx-note">Mean activity score (0 still to 7) of the 15-minute cycles in each half hour of the day, SAST, from the activity frames: <span id="rose-n">–</span> cycles in this period. The radius is on a log scale (0 to 7), so low activity stays visible.</p>
+      <p class="lx-note">Mean movement of the 15-minute cycles in each half hour of the day, SAST, from the activity frames: <span id="rose-n">–</span> cycles in this period. Rings at 5, 20 and 80 mg mark where low, medium and high start; the radius is on a log scale, so low movement stays visible.</p>
       <div class="lx-chart lx-rose" id="ch-rose"></div>
       <div class="lx-leg-inline" aria-label="Time of day (SAST)"></div>
     </div>
@@ -390,6 +390,15 @@
   const moveTxt = v => MOVE[v] || v || '–';
   // Activity level from an activity value (0 to 7, doubling mg scale): 0 none, 1–2 low, 3–4 medium, 5–7 high.
   const actLevel = v => v === null || v === undefined ? null : v === 0 ? 'No movement' : v <= 2 ? 'Low' : v <= 4 ? 'Medium' : 'High';
+  // One standard for movement everywhere: the 0–7 value is only the code the tag sends; the page shows
+  // the level (None / Low / Medium / High, one colour each) and the mg range.
+  const ACT_MG_TXT = ['under 5 mg', '5–10 mg', '10–20 mg', '20–40 mg', '40–80 mg', '80–160 mg', '160–320 mg', '320 mg and up'];
+  const actBand = v => v === 0 ? 0 : v <= 2 ? 1 : v <= 4 ? 2 : 3;
+  const ACT_COL = ['var(--color-fg-muted)', 'var(--s7)', 'var(--s4)', 'var(--s1)'];
+  const ACT_SHORT = ['none', 'low', 'medium', 'high'];
+  const actTxt = (v, f) => v === null || v === undefined ? '–' : f && actOld(f) ? `${v} (old scale)` : `${ACT_SHORT[actBand(v)]} (${ACT_MG_TXT[v]})`;
+  // A mean of 0–7 values (dial, time windows): the level of the rounded mean.
+  const actMeanTxt = m => m === null || m === undefined ? '–' : ACT_SHORT[actBand(Math.round(m))];
   const FIXTXT = { FIX: 'Fix', FIX_POOR: 'Poor fix', NO_FIX: 'No fix (timed out)', NO_SKY: 'No satellites heard' };
   const EV = {1:'No supply reading from the PMIC',2:'Started after a power loss or brown-out',3:'Step skipped, supply below its limit',4:'Down to the last power level',5:'Power level changed',6:'Charger found on / unreadable',8:'Nothing from the GPS in a search',9:'No satellite heard, search cut short',10:'GPS search timed out',11:'Poor fix taken',12:'Clock more than 2 s out at a resync',13:'GPS settings not readable / not taken',14:'GPS back-off: cycles skipped after misses',15:'Clock set from the GPS',16:'IMU does not answer',17:'IMU FIFO reads failed',18:'Accelerometer reading too short',19:'Implausible accelerometer reading',20:'Accelerometer readings dropped, queue full',21:'IMU restarted after failing',22:'No movement detected',24:'SPI flash write failed',25:'Damaged flash records skipped',26:'Flash log wrapped before the SD write',27:'RRAM store failed',32:'LSM does not answer',33:'SD card not found',34:'SD write failed',35:'SD card nearly full',36:'LSM was busy',37:'Daily SD write finished',38:'LSM reset through NRST',39:'SD read-back mismatch',40:'Sigfox send error',41:'No reply from the LSM after a frame',42:'Frame skipped, supply too low',43:'Downlink carried out',44:'Downlink not carried out',45:'Downlink asked for, none came',46:'Recovery mode',48:'Bluetooth visit ended (idle)',49:'Bluetooth connection dropped',50:'CONFIG.TXT upload turned down',51:'Bluetooth visit started',52:'New CONFIG.TXT in use',56:'Running on the default settings',57:'Start-up done without the clock set',58:'Restarted by the watchdog',59:'Unexpected reset',60:'Start-up'};
 
@@ -525,8 +534,8 @@
       svg.append('rect').attr('x', m.l).attr('width', W - m.l - m.r).attr('y', yb).attr('height', ya - yb).attr('fill', c).attr('fill-opacity', 0.13);
       if (n && ya - yb >= 12) svg.append('text').attr('class', 'lx-tick').attr('x', m.l + 4).attr('y', ya - 3).attr('opacity', 0.8).text(n);
     });
-    svg.append('g').selectAll('line').data(y.ticks(4)).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', d => y(d)).attr('y2', d => y(d)).attr('stroke', 'var(--cds-chart-grid)');
-    svg.append('g').selectAll('text').data(y.ticks(4)).join('text').attr('class', 'lx-tick').attr('x', m.l - 6).attr('y', d => y(d) + 4).attr('text-anchor', 'end').text(opt.yfmt || (d => d));
+    svg.append('g').selectAll('line').data(opt.yticks || y.ticks(4)).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', d => y(d)).attr('y2', d => y(d)).attr('stroke', 'var(--cds-chart-grid)');
+    svg.append('g').selectAll('text').data(opt.yticks || y.ticks(4)).join('text').attr('class', 'lx-tick').attr('x', m.l - 6).attr('y', d => y(d) + 4).attr('text-anchor', 'end').text(opt.yfmt || (d => d));
     svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', H - m.b).attr('y2', H - m.b).attr('stroke', 'var(--cds-chart-axis)');
     if (opt.xTitle) svg.append('text').attr('class', 'lx-tick').attr('x', (m.l + W - m.r) / 2).attr('y', H - 4).attr('text-anchor', 'middle').style('fill', 'var(--color-fg)').text(opt.xTitle);
     if (opt.yTitle) svg.append('text').attr('class', 'lx-tick').attr('transform', `translate(12,${(m.t + H - m.b) / 2}) rotate(-90)`).attr('text-anchor', 'middle').style('fill', 'var(--color-fg)').text(opt.yTitle);
@@ -570,7 +579,12 @@
       const fade = p => (dayOf(p.t) === todayD ? 1 : 0.3);
       series.forEach(s => {
         const P = s.points.map(p => ({ ...p, X: xz(new Date(p.t * 1000)), Y: y(p.v) }));
-        if (s.bars) {
+        if (s.tri) {
+          const g = gp.append('g').attr('class', 'lx-tri').style('pointer-events', 'none');
+          const tg = g.selectAll('g').data(P).join('g').attr('transform', p => `translate(${p.X},${p.Y - 2})`).attr('opacity', fade);
+          tg.append('path').attr('d', 'M0,-11 L6.5,0 L-6.5,0 Z').attr('fill', s.color).attr('stroke', 'var(--color-panel)').attr('stroke-width', 1).attr('stroke-linejoin', 'round');
+          tg.append('text').attr('y', -1.6).attr('text-anchor', 'middle').attr('font-size', 8).attr('font-weight', 700).attr('fill', 'var(--color-panel)').text('!');
+        } else if (s.bars) {
           const bw = Math.min(40, (s.bw || 2) * k);
           gp.append('g').selectAll('rect').data(P).join('rect').attr('x', p => p.X - bw / 2).attr('width', bw).attr('y', p => Math.min(p.Y, y(0))).attr('height', p => Math.max(1, Math.abs(y(0) - p.Y))).attr('rx', 1).attr('fill', s.color).attr('fill-opacity', fade);
         } else {
@@ -619,7 +633,7 @@
   const updTxt = t => `updated ${sast(t).slice(11)} · ${ago(t)}`;
   // Each top tile's title links to its section further down (the card holding that element).
   const GO = { 'Position': 'bmap', 'Activity': 'ch-act', 'Last frame': 'slots', 'Supply': 'ch-supply', 'Reporting left, no sun': 'pw-gauge',
-    'Temperature': 'ch-temp', 'GPS': 'fixes', 'Self-tests': 'tests', 'Delivery': 'link-facts', 'Signal': 'ch-rssi' };
+    'Temperature': 'ch-temp', 'GPS': 'fixes', 'Fix quality': 'fixes', 'Self-tests': 'tests', 'Delivery': 'link-facts', 'Signal': 'ch-rssi' };
   function kpi(label, big, unit, sub, st, why, extra, at) {
     const cls = st === 'bad' ? 'lx-bad' : st === 'warn' ? 'lx-warn' : '';
     const lab = GO[label] ? `<a href="#${GO[label]}" class="lx-go" data-go="${GO[label]}" title="Go to the ${esc(label.toLowerCase())} section">${esc(label)}<span aria-hidden="true"> ↓</span></a>` : esc(label);
@@ -788,8 +802,14 @@
     if (backedOff && rank.warn > rank[gpsSt]) gpsSt = 'warn';
     const gpsSub = !ps ? 'no search yet' : searchOld ? `last search ${esc(sast(ps.time).slice(5))}` : `search at ${esc(sast(ps.time).slice(11))}${backedOff ? ' · <b class="lx-warn" title="after 3 misses the tag searches once an hour">backed off</b>' : ''}`;
     ka.push(kpi('GPS', !ps ? '–' : searchOld ? 'Off' : esc(FIXSHORT[ps.d.fix]), '', gpsSub, gpsSt,
-      'worst of: the newest search (fix = happy, no fix = so-so, no sky = sad) and backed off (so-so)',
-      fix ? (fix.type === 'position' && typeof accM(fix) === 'number' ? accGauge(accM(fix)) : '') + ttfGauge(fix.d.ttf_s, ttf24) : '', ps ? ps.time : null));
+      'worst of: the newest search (fix = happy, no fix = so-so, no sky = sad) and backed off (so-so)', '', ps ? ps.time : null));
+    // Fix quality: accuracy and time to fix of the newest fix
+    const accV = fix && fix.type === 'position' && typeof accM(fix) === 'number' ? accM(fix) : null;
+    const qSt = !fix ? '' : [accV === null ? '' : accV < 10 ? 'ok' : accV < 25 ? 'warn' : 'bad', fix.d.ttf_s < 15 ? 'ok' : fix.d.ttf_s < 45 ? 'warn' : 'bad'].reduce((a, b) => rank[b] > rank[a] ? b : a, '');
+    ka.push(kpi('Fix quality', fix ? (accV !== null ? esc('±' + accV) : '–') : '–', fix && accV !== null ? 'm' : '',
+      !fix ? 'no fix yet' : accV === null ? (fix.type === 'position' ? 'accuracy not known' : 'no accuracy in start-up frames') : 'newest fix',
+      qSt, 'worst of: accuracy (good under 10 m, so-so to 25 m, poor beyond) and time to fix (quick under 15 s, slower to 45 s, slow beyond)',
+      fix ? (accV !== null ? accGauge(accV) : '') + ttfGauge(fix.d.ttf_s, ttf24) : '', fix ? fix.time : null));
     // Activity: the newest activity value as a level, plus the tag's still check (no movement for a while).
     const mFrame = lastOf('mortality');
     const mortNew = mFrame && (!mortF || rxTime(mFrame) >= rxTime(mortF));
@@ -951,7 +971,12 @@
     const A = F.filter(f => f.type === 'acc');
     const cyc = A.flatMap(f => f.d.act_median.map((a, i) => a === null ? null : { t: f.time - (3 - i) * 900, v: a, pmin: f.d.pitch_min_deg[i], pmax: f.d.pitch_max_deg[i], roll: f.d.roll_deg[i] }).filter(Boolean));
     const bw = Math.max(2, Math.min(8, 600 / Math.max(1, RANGES[range] * 4)));
-    timeChart($('ch-act'), [{ name: 'Activity score', color: 'var(--s1)', bars: true, bw, points: cyc }], { empty: 'No activity frames in this period.', domain: [0, 7], tipfmt: v => `${v} of 7`, label: 'Activity score per cycle' });
+    const lvlSeries = ['None', 'Low', 'Medium', 'High'].map((n, b) => ({ name: n, color: ACT_COL[b], bars: true, bw, points: cyc.filter(c => actBand(c.v) === b).map(c => ({ ...c, v: Math.max(c.v, 0.15) })) }));
+    timeChart($('ch-act'), [...lvlSeries,
+      { name: 'No movement', color: 'var(--color-warn)', tri: true, points: cyc.filter(c => c.v === 0).map(c => ({ t: c.t, v: 0 })) }],
+      { empty: 'No activity frames in this period.', domain: [0, 7], yTitle: 'Movement (mg)', yticks: [0.5, 2.5, 4.5], yfmt: v => ({ 0.5: '5', 2.5: '20', 4.5: '80' })[v] ?? '',
+        bands: [[0, 0.5, ACT_COL[0], 'none'], [0.5, 2.5, ACT_COL[1], 'low'], [2.5, 4.5, ACT_COL[2], 'medium'], [4.5, 7, ACT_COL[3], 'high']],
+        tipfmt: (v, p) => p && p.s && p.s.tri ? '⚠ no movement' : actTxt(Math.round(v), p ? { time: p.t } : null), label: 'Movement per 15-minute cycle' });
     timeChart($('ch-pitch'), [
       { name: 'Pitch max', color: 'var(--s4)', r: 2.5, points: cyc.map(c => ({ t: c.t, v: c.pmax })) },
       { name: 'Pitch min', color: 'var(--s6)', r: 2.5, points: cyc.map(c => ({ t: c.t, v: c.pmin })) },
@@ -1078,7 +1103,7 @@
     box.innerHTML = '';
     const W = Math.max(280, box.clientWidth || 380), S = Math.min(W, 380), H = S;
     const cx = W / 2, cy = H / 2, R = S / 2 - 34;
-    const svg = d3.select(box).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H).attr('role', 'img').attr('aria-label', o.label || 'Mean activity score by half hour of the day');
+    const svg = d3.select(box).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H).attr('role', 'img').attr('aria-label', o.label || 'Mean movement by half hour of the day');
     const r = (o.log ? d3.scaleSymlog().constant(o.log) : d3.scaleLinear()).domain([0, o.max || Math.max(1, d3.max(rows, val) || 1)]).range([0, R]); if (!o.max) r.nice();
     const ticks = o.ticks || r.ticks(4).filter(v => v > 0);
     const gb = svg.append('g').attr('transform', `translate(${cx},${cy})`);   // own layer, so the wedges below don't replace these
@@ -1096,14 +1121,14 @@
     g.selectAll('path').data(rows.filter(d => d.n)).join('path').attr('d', arc).attr('fill', d => winColor(winOf(d.h).key)).attr('fill-opacity', 0.85)
       .on('pointerenter', function (ev, d) {
         d3.select(this).attr('fill-opacity', 1);
-        t.innerHTML = o.tip ? o.tip(d) : `<div class="lx-tip-h">${halfText(d.k)}–${halfText((d.k + 1) % 48)} SAST · ${winOf(d.h).key}</div><div>Mean activity <b>${d.mean.toFixed(2)}</b> of 7</div><div>${d.n} cycles · ${d.active} with any activity</div>`;
+        t.innerHTML = o.tip ? o.tip(d) : `<div class="lx-tip-h">${halfText(d.k)}–${halfText((d.k + 1) % 48)} SAST · ${winOf(d.h).key}</div><div>Mean movement <b>${actMeanTxt(d.mean)}</b>${d.n ? ` (${ACT_MG_TXT[Math.round(d.mean)]})` : ''}</div><div>${d.n} cycles · ${d.active} with movement</div>`;
         t.style.display = 'block';
         const [px, py] = d3.pointer(ev, box);
         t.style.left = Math.min(Math.max(0, px + 12), box.clientWidth - t.offsetWidth) + 'px'; t.style.top = Math.max(0, py - 10) + 'px';
       })
       .on('pointerleave', function () { d3.select(this).attr('fill-opacity', 0.85); t.style.display = 'none'; });
     ticks.forEach(v => g.append('text').attr('class', 'lx-tick').attr('x', 4).attr('y', -r(v) - 3).text((o.tickFmt || d3.format('.1f'))(v)));
-    svg.append('text').attr('class', 'lx-tick').attr('x', 4).attr('y', 12).text(o.radius || 'Radius: mean activity score');
+    svg.append('text').attr('class', 'lx-tick').attr('x', 4).attr('y', 12).text(o.radius || 'Radius: mean movement');
     // o.mark: a time (seconds) to point at on the outer circle, e.g. the newest frame; its SAST time of day sets the angle
     if (o.mark) {
       const am = ((o.mark + 7200) % 86400) / 86400 * 2 * Math.PI, sx = Math.sin(am), sy = -Math.cos(am), px = -sy, py = sx;
@@ -1177,7 +1202,7 @@
     const B = behaviour(F);
     const rows = d3.range(48).map(k => { const c = B.cycles.filter(x => x.hh === k); return { k, h: Math.floor(k / 2), n: c.length, active: c.filter(x => x.a > 0).length, mean: c.length ? d3.mean(c, x => x.a) : 0 }; });
     $('rose-n').textContent = B.cycles.length;
-    drawRose($('ch-rose'), rows, { max: 7, log: 0.5, ticks: [0.5, 1, 2, 3, 5, 7], tickFmt: v => String(v), radius: 'Radius: mean activity score (0–7, log scale)',
+    drawRose($('ch-rose'), rows, { max: 7, log: 0.5, ticks: [1, 3, 5], tickFmt: v => ({ 1: '5', 3: '20', 5: '80 mg' })[v], radius: 'Radius: mean movement (log scale)',
       mark: d3.max(F.filter(f => f.type === 'acc' && f.d), f => f.time) });
     $('bmap-n').textContent = B.fixes.length ? `All ${B.fixes.length}` : 'No';
     drawBMap(B);
@@ -1196,8 +1221,8 @@
     const day = W.find(r => r.w.key === 'Day'), crep = W.filter(r => r.w.key === 'Morning' || r.w.key === 'Dusk');
     $('win-take').textContent = aT ? `${share(day)}% of the activity falls in the day window (09:00–17:00) and ${Math.round(crep.reduce((s, r) => s + share(r), 0) * 10) / 10}% at dawn and dusk.` : B.cycles.length ? 'No activity in this period: every cycle reported a score of 0.' : 'No activity frames in this period.';
     const f1 = v => v === null ? '–' : v.toFixed(1);
-    $('tbl-windows').innerHTML = '<thead><tr><th>Window</th><th class="lx-hide-narrow">Hours (SAST)</th><th class="lx-num">Cycles</th><th class="lx-num">Mean activity</th><th class="lx-num">Share</th><th class="lx-num lx-hide-narrow">Turns / h</th><th class="lx-num lx-hide-narrow">Still min / h</th><th class="lx-num">Fixes</th><th style="width:22%">&nbsp;</th></tr></thead><tbody>' +
-      W.map(r => `<tr><td><span class="lx-leg-dot" style="display:inline-block;margin-right:6px;background:${r.w.color}"></span>${esc(r.w.key)}</td><td class="lx-hide-narrow">${esc(r.w.hours)}</td><td class="lx-num">${r.cycles}</td><td class="lx-num">${f1(r.mean)}</td><td class="lx-num">${share(r).toFixed(1)}%</td><td class="lx-num lx-hide-narrow">${f1(r.turns)}</td><td class="lx-num lx-hide-narrow">${r.still === null ? '–' : Math.round(r.still)}</td><td class="lx-num">${r.fixes}</td><td><div class="lx-bar" style="width:${Math.max(1, share(r))}%;background:${r.w.color}"></div></td></tr>`).join('') + '</tbody>';
+    $('tbl-windows').innerHTML = '<thead><tr><th>Window</th><th class="lx-hide-narrow">Hours (SAST)</th><th class="lx-num">Cycles</th><th class="lx-num">Mean movement</th><th class="lx-num">Share</th><th class="lx-num lx-hide-narrow">Turns / h</th><th class="lx-num lx-hide-narrow">Still min / h</th><th class="lx-num">Fixes</th><th style="width:22%">&nbsp;</th></tr></thead><tbody>' +
+      W.map(r => `<tr><td><span class="lx-leg-dot" style="display:inline-block;margin-right:6px;background:${r.w.color}"></span>${esc(r.w.key)}</td><td class="lx-hide-narrow">${esc(r.w.hours)}</td><td class="lx-num">${r.cycles}</td><td class="lx-num">${r.mean === null ? '–' : esc(actMeanTxt(r.mean))}</td><td class="lx-num">${share(r).toFixed(1)}%</td><td class="lx-num lx-hide-narrow">${f1(r.turns)}</td><td class="lx-num lx-hide-narrow">${r.still === null ? '–' : Math.round(r.still)}</td><td class="lx-num">${r.fixes}</td><td><div class="lx-bar" style="width:${Math.max(1, share(r))}%;background:${r.w.color}"></div></td></tr>`).join('') + '</tbody>';
     $('tbl-locs').innerHTML = B.locs.length ? '<thead><tr><th>Grid cell</th><th class="lx-num">Fixes</th><th class="lx-hide-narrow">First seen</th><th>Last seen</th><th class="lx-hide-narrow">Mean position</th></tr></thead><tbody>' +
       B.locs.map(l => { const s = B.sites.find(x => x.cell === l.cell); return `<tr><td><a href="#bmap" class="lx-geo" data-lat="${l.lat}" data-lon="${l.lon}" title="Show on the map">${esc(l.cell)}</a>${s ? ` <span style="color:var(--color-fg-muted)">· ${s.name}</span>` : ''}</td><td class="lx-num">${l.n}</td><td class="lx-hide-narrow">${esc(sast(l.first))}</td><td>${esc(sast(l.last))}</td><td class="lx-hide-narrow" style="font-variant-numeric:tabular-nums">${geo(l.lat, l.lon)}</td></tr>`; }).join('') + '</tbody>'
       : `<tbody><tr><td>${B.fixes.length ? 'No location with 2 or more fixes in this period.' : 'No GPS fixes in this period.'}</td></tr></tbody>`;
@@ -1214,8 +1239,8 @@
   function summary(f) {
     const d = f.d; if (!d) return 'Not a 12-byte Custos frame';
     if (f.recovered) return `Recovered (received ${sast(f.receivedAt).slice(5)}${f.timeKnown ? '' : ', first sent time not known'}) · ` + summary({ ...f, recovered: false });
-    if (d.type === 'position') return `${FIXTXT[d.fix]}${d.position ? ` · ${d.position[0].toFixed(5)}, ${d.position[1].toFixed(5)}` : ' · no position yet'}${d.fix === 'FIX' || d.fix === 'FIX_POOR' ? ` · ${gpsQ(f)}, ${d.ttf_s} s` : ''}${d.battery_mv !== undefined ? ` · supply ≈${vfmt(d.battery_mv)} V` : ''} · activity ${d.act_median}/${d.act_max}${actOld(f) ? ' (old scale)' : ''} · ${moveTxt(d.mortality)}`;
-    if (d.type === 'acc') return `activity ${d.act_median.map(a => a === null ? '–' : a).join(' ')}${actOld(f) ? ' (old scale)' : ''} · pitch ${d.pitch_min_deg.map((a, i) => a === null ? '–' : `${a}…${d.pitch_max_deg[i]}°`).join(' ')} · ${d.turns}${d.layout === 2 && d.turns === 6 ? '+' : ''} turns`;
+    if (d.type === 'position') return `${FIXTXT[d.fix]}${d.position ? ` · ${d.position[0].toFixed(5)}, ${d.position[1].toFixed(5)}` : ' · no position yet'}${d.fix === 'FIX' || d.fix === 'FIX_POOR' ? ` · ${gpsQ(f)}, ${d.ttf_s} s` : ''}${d.battery_mv !== undefined ? ` · supply ≈${vfmt(d.battery_mv)} V` : ''} · movement ${actTxt(d.act_median, f)}, max ${actOld(f) ? d.act_max : ACT_SHORT[actBand(d.act_max)]} · ${moveTxt(d.mortality)}`;
+    if (d.type === 'acc') return `movement ${d.act_median.map(a => a === null ? '–' : actOld(f) ? a : ACT_SHORT[actBand(a)]).join(', ')}${actOld(f) ? ' (old scale)' : ''} · head angle ${d.pitch_min_deg.map((a, i) => a === null ? '–' : `${a}…${d.pitch_max_deg[i]}°`).join(' ')} · ${d.turns}${d.layout === 2 && d.turns === 6 ? '+' : ''} turns`;
     if (d.type === 'mortality') return `NO MOVEMENT for ${d.still_min} min (${sastText(d.confirmed || '')}) · the check saw at most ${d.check_max_mg}${d.check_max_mg === 63 ? '+' : ''} mg · last position ${d.position ? `${d.position[0].toFixed(5)}, ${d.position[1].toFixed(5)}` : 'not known'} · ${d.temp_c} °C · supply ≈${vfmt(d.battery_mv)} V`;
     if (d.type === 'health') return `supply ${vfmt(d.supply_mv)} V (low ${vfmt(d.supply_min_mv)}) · level ${d.level} · ${d.temp_c} °C · ${d.errors} event${d.errors === 1 ? '' : 's'}${d.errors ? ` (last ${d.last_error}: ${EV[d.last_error] || 'unknown'})` : ''} · GPS ${missTxt(f)} · ${moveTxt(d.mortality)}`;
     return `${d.reason} · ${FIXTXT[d.fix]}${d.position ? ` · ${d.position[0].toFixed(5)}, ${d.position[1].toFixed(5)}` : ''} · supply ≈${vfmt(d.battery_mv)} V · firmware ${d.version || d.firmware}, settings ${d.config}${d.boots !== undefined ? ` · start-up ${d.boots}` : ''}`;
