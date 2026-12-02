@@ -39,6 +39,10 @@
 #dash-root .lx-grade-lab { position: absolute; left: 0; right: 0; top: 25px; height: 12px; font-size: 10px; line-height: 12px; color: var(--color-fg-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 #dash-root .lx-grade-lab > span { position: absolute; transform: translateX(-50%); }
 #dash-root .lx-grade-u { position: absolute; left: 100%; white-space: pre; }
+#dash-root .lx-grade.lx-grade-c { padding-top: 22px; height: 54px; }
+#dash-root .lx-grade-c .lx-grade-ptr { top: 32px; } #dash-root .lx-grade-c .lx-grade-lab { top: 39px; }
+#dash-root .lx-grade-cap { position: absolute; top: 6px; left: 0; font-size: 10px; line-height: 12px; color: var(--color-fg-muted); white-space: nowrap; }
+#dash-root .lx-grade + .lx-grade { margin-top: 0; }
 @keyframes lx-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { #dash-root .lx-kpi.st-bad .lx-face { animation: none; } }
 #dash-root .lx-bad { color: var(--color-bad); } #dash-root .lx-warn { color: var(--color-warn); } #dash-root .lx-ok { color: var(--color-ok); }
@@ -587,10 +591,23 @@
     { to: 75, c: G_BAD, name: 'poor' }, { to: 90, c: G_WARN, name: 'so-so' }, { to: Infinity, c: G_OK, name: 'good' }] });
   const signalGauge = rssi => grade(rssi, { lo: -150, hi: -110, unit: 'dBm', fmt: x => String(x).replace('-', '\u2212'), bands: [
     { to: -135, c: G_BAD, name: 'weak: frames start to go missing' }, { to: -125, c: G_WARN, name: 'so-so' }, { to: Infinity, c: G_OK, name: 'good' }] });
+  // Last frame: minutes since the newest frame (one is due every 15 min).
+  const lastFrameGauge = min => grade(Math.min(min, 60), { lo: 0, hi: 60, unit: 'min', incl: true, fmt: x => String(x), bands: [
+    { to: 20, c: G_OK, name: 'on time (a frame is due every 15 min)' }, { to: 45, c: G_WARN, name: 'late' }, { to: Infinity, c: G_BAD, name: 'silent' }] });
+  // GPS: accuracy of the newest fix (the tag reports 2, 3, 5, 8, 12, 20 or 50 m) and its time to fix.
+  // Not thresholds from the firmware: good to 8 m, so-so 12–20 m, poor 50 m; TTF good under 15 s (warm start),
+  // so-so to 45 s, slow (more power per fix) from 45 s.
+  const accGauge = m => grade(Math.min(m, 30), { lo: 0, hi: 30, unit: 'm', cap: `Accuracy ±${m} m`, fmt: x => String(x), bands: [
+    { to: 10, c: G_OK, name: 'good' }, { to: 25, c: G_WARN, name: 'so-so' }, { to: Infinity, c: G_BAD, name: 'poor' }] });
+  const ttfGauge = s => grade(Math.min(s, 90), { lo: 0, hi: 90, unit: 's', cap: `Time to fix ${s} s`, fmt: x => String(x), bands: [
+    { to: 15, c: G_OK, name: 'quick' }, { to: 45, c: G_WARN, name: 'slower' }, { to: Infinity, c: G_BAD, name: 'slow: costs more power' }] });
+  // Last SD write: whole days since the tag last wrote to the card (it writes once a day).
+  const sdGauge = d => grade(Math.min(d, 4), { lo: 0, hi: 4, unit: 'days', fmt: x => String(x), bands: [
+    { to: 2, c: G_OK, name: 'written in the last day' }, { to: 3, c: G_WARN, name: '2 days' }, { to: Infinity, c: G_BAD, name: '3 days or more' }] });
   // Graded scale under a tile, in the style of the power card's level strip: segments to scale,
   // the band the reading is in drawn solid (others faded), the colour-change values below, ▲ at the reading.
   // bands: [{ to, c, name }] rising; a reading v is in the first band with v < to (or v <= to when incl).
-  function grade(v, { lo, hi, bands, fmt, unit, incl = false }) {
+  function grade(v, { lo, hi, bands, fmt, unit, incl = false, cap = '' }) {
     if (v === null || v === undefined || !isFinite(v)) return '';
     const at = t => Math.max(0, Math.min(100, (t - lo) / (hi - lo) * 100));
     const cur = bands.findIndex(b => incl ? v <= b.to : v < b.to);
@@ -598,7 +615,8 @@
       return `<i style="left:${a.toFixed(1)}%;width:calc(${(z - a).toFixed(1)}% - 1px);background:${b.c};opacity:${i === cur ? 0.9 : 0.3}"></i>`; }).join('');
     const edges = bands.slice(0, -1).map(b => b.to);
     const legend = bands.map((b, i) => `${i === 0 ? `below ${fmt(b.to)} ${unit}` : i === bands.length - 1 ? `${fmt(bands[i - 1].to)} ${unit} and up` : `${fmt(bands[i - 1].to)} to ${fmt(b.to)} ${unit}`}: ${b.name}`).join('\n');
-    return `<div class="lx-grade" title="${esc('When the colour changes:\n' + legend)}" role="img" aria-label="${esc('Scale: ' + legend.replace(/\n/g, '; '))}">`
+    return `<div class="lx-grade${cap ? ' lx-grade-c' : ''}" title="${esc((cap ? cap + '. ' : '') + 'When the colour changes:\n' + legend)}" role="img" aria-label="${esc((cap ? cap + '. ' : '') + 'Scale: ' + legend.replace(/\n/g, '; '))}">`
+      + (cap ? `<span class="lx-grade-cap">${esc(cap)}</span>` : '')
       + `<div class="lx-grade-bar">${segs}</div><span class="lx-grade-ptr" style="left:${at(v).toFixed(1)}%"></span>`
       + `<div class="lx-grade-lab">${edges.map((e, i) => `<span style="left:${at(e).toFixed(1)}%">${esc(fmt(e))}${i === edges.length - 1 ? `<span class="lx-grade-u"> ${esc(unit)}</span>` : ''}</span>`).join('')}</div></div>`;
   }
@@ -668,7 +686,7 @@
     const silent = last ? (Date.now() / 1000 - rxTime(last)) / 60 : 1e9;
     const k = [];
     k.push(kpi('Last frame', last ? esc(ago(rxTime(last))) : '–', '', last ? `${esc(sast(rxTime(last)))} · ${esc(TYPE[last.type] || 'unknown')}${last.recovered ? ' (recovered)' : ''} · seq ${esc(last.seq)}` : 'No frames yet',
-      !last ? 'bad' : silent > 45 ? 'bad' : silent > 20 ? 'warn' : 'ok', 'a frame is due every 15 min; so-so after 20 min, sad after 45'));
+      !last ? 'bad' : silent > 45 ? 'bad' : silent > 20 ? 'warn' : 'ok', 'a frame is due every 15 min; so-so after 20 min, sad after 45', last ? lastFrameGauge(silent) : ''));
     const supLv = h ? h.d.level : null, supSt = supLv === null ? '' : supLv === 0 ? 'ok' : supLv === 1 ? 'warn' : 'bad';
     if (h) k.push(kpi('Supply', esc(vfmt(h.d.supply_mv)), 'V', `lowest this hour ${esc(vfmt(h.d.supply_min_mv))} V · level ${esc(h.d.level)} (${esc(LEVELS[h.d.level] || '?')})`, supSt, 'happy at the full level, so-so at no_sd, sad at reduced or lower', supplyGauge(h.d.supply_mv, h.d.supply_min_mv), h.time));
     else if (p) k.push(kpi('Supply', esc(vfmt(p.d.battery_mv)), 'V', `about, from a ${esc(TYPE[p.type].toLowerCase())} frame (100 mV steps)`, p.d.battery_mv >= 3400 ? 'ok' : p.d.battery_mv >= 3000 ? 'warn' : 'bad', 'from the default level thresholds', supplyGauge(p.d.battery_mv, null), p.time));
@@ -705,7 +723,7 @@
     let gpsSt = fixAgeH === null || fixAgeH > 12 ? 'bad' : fixAgeH > 2 ? 'warn' : 'ok';
     for (const x of [backedOff ? 'warn' : '', gpsLeft ? gpsLeft.st : '']) if (rank[x] > rank[gpsSt]) gpsSt = x;
     k.push(kpi('GPS', fix ? esc(ago(fix.time)) : 'No fix yet', '', gl.join('<br>'), gpsSt,
-      'worst of: age of the newest fix (happy within 2 h, sad after 12 h), backed off (so-so), GPS life without sun (so-so under 3 days, sad under 1 day)', '', ps ? ps.time : fix ? fix.time : null));
+      'worst of: age of the newest fix (happy within 2 h, sad after 12 h), backed off (so-so), GPS life without sun (so-so under 3 days, sad under 1 day)', fix ? (fix.type === 'position' && typeof accM(fix) === 'number' ? accGauge(accM(fix)) : '') + ttfGauge(fix.d.ttf_s) : '', ps ? ps.time : fix ? fix.time : null));
     // Mortality: the state now ("moved again" is back to normal), the last mortality seen, the newest activity value
     const mFrame = lastOf('mortality');
     const mortNew = mFrame && (!mortF || rxTime(mFrame) >= rxTime(mortF));
@@ -743,7 +761,7 @@
       const d = sw.h.d, res = d.last_sd, wait = d.days_waiting, { big, when } = sdText(sw);
       k.push(kpi('Last SD write', esc(big), '', `${esc(when)} · ${esc(res)}${d.sd_free_pct !== null ? ` · ${esc(d.sd_free_pct)}% free` : ''}<br>${esc(wait)} day${wait === 1 ? '' : 's'} of data waiting in flash`,
         res === 'failed' || res === 'no card' || sw.age >= 3 ? 'bad' : res === 'partial' || sw.age >= 2 ? 'warn' : 'ok',
-        'the tag writes once a day (12:00 SAST) when the supply is at the full level; so-so at 2 days or a partial write, sad at 3 days, a failed write or no card', '', sw.h.time));
+        'the tag writes once a day (12:00 SAST) when the supply is at the full level; so-so at 2 days or a partial write, sad at 3 days, a failed write or no card', sdGauge(sw.age), sw.h.time));
     }
     $('kpis').innerHTML = k.join('');
   }
