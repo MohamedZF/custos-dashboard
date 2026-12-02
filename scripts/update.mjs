@@ -179,7 +179,7 @@ function compute(P, DEV, NAME, bucket, span) {
     ...TTF_BINS.map(([bin, lo, hi]) => { const c = fixes.filter(p => p.ttf >= lo && p.ttf < hi).length; return { kind: 'ttf', bin, count: c, pct: fixes.length ? Math.round(c / fixes.length * 1000) / 10 : 0 }; }),
   ]);
   const loc = new Map(); fixes.forEach(p => { const k = p.lat.toFixed(3) + ',' + p.lon.toFixed(3); if (!loc.has(k)) loc.set(k, { k, n: 0, first: p.sast, last: p.sast, la: 0, lo: 0 }); const o = loc.get(k); o.n++; o.last = p.sast; o.la += p.lat; o.lo += p.lon; });
-  const locations = 'grid_cell,fixes,first_seen_sast,last_seen_sast,mean_lat,mean_lon\n' + [...loc.values()].sort((a, b) => b.n - a.n).slice(0, 10)
+  const locations = 'grid_cell,fixes,first_seen_sast,last_seen_sast,mean_lat,mean_lon\n' + [...loc.values()].filter(o => o.n >= 2).sort((a, b) => b.n - a.n).slice(0, 10)  // one fix can be a pass-through, not a visit
     .map(o => `"${o.k}",${o.n},${o.first},${o.last},${+(o.la / o.n).toFixed(6)},${+(o.lo / o.n).toFixed(6)}`).join('\n') + '\n';
   const gl = []; for (let i = 1; i < P.length; i++) { const g = Math.round((new Date(P[i].utc) - new Date(P[i - 1].utc)) / 60000); if (g > 270) gl.push({ gap_minutes: g, from_sast: P[i - 1].sast, to_sast: P[i].sast, seq_from: P[i - 1].seq, seq_to: P[i].seq, seq_skipped: P[i].seq - P[i - 1].seq - 1 }); }
   const gaps = csv(['gap_minutes', 'from_sast', 'to_sast', 'seq_from', 'seq_to', 'seq_skipped'], gl.sort((a, b) => b.gap_minutes - a.gap_minutes).slice(0, 10));

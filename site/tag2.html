@@ -325,7 +325,7 @@
     <p class="lx-note"><b id="win-take">–</b></p>
     <div class="lx-tbl-wrap"><table class="lx-tbl" id="tbl-windows"></table></div></div>
   <div class="lx-card"><h3>Most visited locations</h3>
-    <p class="lx-note">Fixes grouped to a ~100 m grid (3 decimal places), the 10 busiest cells.</p>
+    <p class="lx-note">Fixes grouped to a ~100 m grid (3 decimal places), the 10 busiest cells. A cell needs at least 2 fixes to count: a single fix can be the tag just passing through.</p>
     <div class="lx-tbl-wrap"><table class="lx-tbl" id="tbl-locs"></table></div></div>
 
   <h2 class="lx-sec" id="sec-gps">GPS</h2>
@@ -964,7 +964,8 @@
       b.lat += p.lat; b.lon += p.lon; b.n++; b.first = Math.min(b.first, p.t); b.last = Math.max(b.last, p.t); cells.set(c, b);
     });
     const dots = [...pts.values()].map(a => ({ ...a, lat: a.lat / a.n, lon: a.lon / a.n }));
-    const locs = [...cells.values()].map(b => ({ ...b, lat: b.lat / b.n, lon: b.lon / b.n })).sort((a, b) => b.n - a.n || b.last - a.last).slice(0, 10);
+    // A cell with a single fix can be a pass-through, not a visit, so it does not count.
+    const locs = [...cells.values()].filter(b => b.n >= 2).map(b => ({ ...b, lat: b.lat / b.n, lon: b.lon / b.n })).sort((a, b) => b.n - a.n || b.last - a.last).slice(0, 10);
     const track = fixes.filter((p, i) => i === 0 || p.lat.toFixed(3) + p.lon.toFixed(3) !== fixes[i - 1].lat.toFixed(3) + fixes[i - 1].lon.toFixed(3));
     // Site 1 is the busiest cell; Site 2 the busiest cell more than 500 m from it.
     const s2 = locs.slice(1).find(d => metres(locs[0], d) > 500);
@@ -1145,7 +1146,7 @@
       W.map(r => `<tr><td><span class="lx-leg-dot" style="display:inline-block;margin-right:6px;background:${r.w.color}"></span>${esc(r.w.key)}</td><td class="lx-hide-narrow">${esc(r.w.hours)}</td><td class="lx-num">${r.cycles}</td><td class="lx-num">${f1(r.mean)}</td><td class="lx-num">${share(r).toFixed(1)}%</td><td class="lx-num lx-hide-narrow">${f1(r.turns)}</td><td class="lx-num lx-hide-narrow">${r.still === null ? '–' : Math.round(r.still)}</td><td class="lx-num">${r.fixes}</td><td><div class="lx-bar" style="width:${Math.max(1, share(r))}%;background:${r.w.color}"></div></td></tr>`).join('') + '</tbody>';
     $('tbl-locs').innerHTML = B.locs.length ? '<thead><tr><th>Grid cell</th><th class="lx-num">Fixes</th><th class="lx-hide-narrow">First seen</th><th>Last seen</th><th class="lx-hide-narrow">Mean position</th></tr></thead><tbody>' +
       B.locs.map(l => { const s = B.sites.find(x => x.cell === l.cell); return `<tr><td><a href="#bmap" class="lx-geo" data-lat="${l.lat}" data-lon="${l.lon}" title="Show on the map">${esc(l.cell)}</a>${s ? ` <span style="color:var(--color-fg-muted)">· ${s.name}</span>` : ''}</td><td class="lx-num">${l.n}</td><td class="lx-hide-narrow">${esc(sast(l.first))}</td><td>${esc(sast(l.last))}</td><td class="lx-hide-narrow" style="font-variant-numeric:tabular-nums">${geo(l.lat, l.lon)}</td></tr>`; }).join('') + '</tbody>'
-      : '<tbody><tr><td>No GPS fixes in this period.</td></tr></tbody>';
+      : `<tbody><tr><td>${B.fixes.length ? 'No location with 2 or more fixes in this period.' : 'No GPS fixes in this period.'}</td></tr></tbody>`;
   }
   function renderLink(F) {
     const R = F.filter(f => f.rssi !== null);
