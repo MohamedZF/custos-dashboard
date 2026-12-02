@@ -305,7 +305,7 @@
   <div class="lx-grid">
     <div class="lx-card"><h3>Movement per 15-minute cycle</h3><p class="lx-note">How much the animal moved in each 15-minute cycle: the mean change of its acceleration in mg (thousandths of g; turning does not count), from the activity frames, each covering the hour's four cycles. Levels, the same everywhere on this page: <b>none</b> under 5 mg (about the sensor's resting noise), <b>low</b> 5–20 mg, <b>medium</b> 20–80 mg (about walking), <b>high</b> 80 mg and up. The amber <b>Still</b> track under the chart marks every stretch of 30 minutes or more without movement (⚠ and its length; hover for the times). The tag sends movement as a 0–7 code on a doubling scale (from firmware 0.8.11). Older frames, marked "old scale", carry Prof. Meyer's index (turning included), the median of the cycle's readings.</p>
       <div class="lx-chart" id="ch-act"></div></div>
-    <div class="lx-card"><h3>Posture (head angle)</h3><p class="lx-note">Not a movement measure: the angle the tag points at (head up is positive), lowest and highest in each cycle; a red dot marks a cycle where the pitch did not change at all (no movement). Orientation changes per hour, and the tag's latest still check.</p>
+    <div class="lx-card"><h3>Posture (head angle)</h3><p class="lx-note">Not a movement measure: the angle the tag points at (head up is positive), lowest and highest in each cycle; a red dot marks a cycle where the pitch did not change at all (no movement). The amber bar under the axis marks stretches of 2 or more such cycles in a row. Orientation changes per hour, and the tag's latest still check.</p>
       <dl class="lx-facts" id="mort"></dl>
       <div class="lx-chart" id="ch-pitch"></div></div>
   </div>
@@ -1003,12 +1003,23 @@
       { empty: 'No activity frames in this period.', domain: [0, 7], yTitle: 'Movement (mg)', yticks: [0.5, 2.5, 4.5], yfmt: v => ({ 0.5: '5', 2.5: '20', 4.5: '80' })[v] ?? '',
         ylabels: [{ v: 0.5, label: 'low' }, { v: 2.5, label: 'medium' }, { v: 4.5, label: 'high' }], strip, stripName: 'Still',
         tipfmt: (v, p) => actTxt(Math.round(v), p ? { time: p.t } : null), label: 'Movement per 15-minute cycle' });
+    // Static stretches for the posture chart: 2 or more cycles in a row where the pitch did not change at all (the red dots)
+    const ps = zs.filter(c => c.pmax !== null && c.pmax !== undefined), stat = [];
+    let pr = null;
+    ps.forEach(c => {
+      const flat = c.pmax === c.pmin;
+      if (flat && pr && c.t - pr.last <= 960) { pr.last = c.t; pr.n++; }
+      else { if (pr && pr.n >= 2) stat.push(pr); pr = flat ? { first: c.t, last: c.t, n: 1 } : null; }
+    });
+    if (pr && pr.n >= 2) stat.push(pr);
+    const pstrip = stat.map(r => { const a = r.first - 900, b = r.last, d = fmtDur((b - a) / 3600);
+      return { a, b, label: d, tip: `Pitch unchanged ${sast(a).slice(5)} to ${sast(b).slice(11)} SAST (${d}, ${r.n} cycles in a row)` }; });
     timeChart($('ch-pitch'), [
       { name: 'Pitch max', color: 'var(--s4)', r: 2.5, points: cyc.map(c => ({ t: c.t, v: c.pmax })) },
       { name: 'Pitch min', color: 'var(--s6)', r: 2.5, points: cyc.map(c => ({ t: c.t, v: c.pmin })) },
       // no movement: both dots in the same place (the pitch did not change in the cycle), drawn on top in red
       { name: 'No movement', color: 'var(--color-bad)', r: 3.5, points: cyc.filter(c => c.pmax !== null && c.pmax === c.pmin).map(c => ({ t: c.t, v: c.pmax })) },
-    ], { empty: 'No activity frames in this period.', domain: [-90, 90], tipfmt: v => (v > 0 ? '+' : '') + v + '°', height: 170, label: 'Pitch range per cycle', hourGrid: true, lastMark: true });
+    ], { empty: 'No activity frames in this period.', domain: [-90, 90], tipfmt: v => (v > 0 ? '+' : '') + v + '°', height: 170, label: 'Pitch range per cycle', hourGrid: true, lastMark: true, strip: pstrip, stripName: 'Static' });
     const mF = [...all].reverse().find(f => f.d && (f.type === 'health' || f.type === 'position'));
     const turns = A.reduce((s, f) => s + f.d.turns, 0);
     const hp = [...all].reverse().find(f => f.type === 'position');
