@@ -525,7 +525,7 @@
         for (let hr = Math.ceil(d0 / 3600) * 3600; hr < d1; hr += 3600) {
           const hx = xz(new Date(hr * 1000));
           gp.append('line').attr('x1', hx).attr('x2', hx).attr('y1', m.t).attr('y2', H - m.b).attr('stroke', 'var(--cds-chart-grid)');
-          if (hourLabels && !nearLast(hx) && hx >= m.l && hx <= W - m.r) gx.append('text').attr('class', 'lx-tick').attr('x', hx).attr('y', H - 6).attr('text-anchor', 'middle').text(Math.floor(((hr + 7200) % 86400) / 3600));
+          if (hourLabels && !nearLast(hx) && hx >= m.l && hx <= W - m.r) gx.append('text').attr('class', 'lx-tick').attr('x', hx).attr('y', H - 6).attr('text-anchor', 'middle').text(String(Math.floor(((hr + 7200) % 86400) / 3600)).padStart(2, '0'));
         }
       for (let md = (Math.floor((d0 + 7200) / 86400) + 1) * 86400 - 7200; md < d1; md += 86400) {
         const mx = xz(new Date(md * 1000));
