@@ -51,6 +51,10 @@
 #dash-root .lx-grade-c .lx-grade-ptr { top: 32px; } #dash-root .lx-grade-c .lx-grade-lab { top: 39px; }
 #dash-root .lx-grade-cap { position: absolute; top: 6px; left: 0; font-size: 10px; line-height: 12px; color: var(--color-fg-muted); white-space: nowrap; }
 #dash-root .lx-grade + .lx-grade { margin-top: 0; }
+#dash-root .lx-grade-names { position: absolute; top: 6px; left: 0; right: 0; height: 12px; font-size: 10px; line-height: 12px; color: var(--color-fg-muted); white-space: nowrap; }
+#dash-root .lx-grade-names > span { position: absolute; }
+#dash-root .lx-grade-names > span { transform: translateX(-50%); }
+#dash-root .lx-grade-names > span.on { color: var(--color-fg); font-weight: 600; }
 #dash-root .lx-kvs { display: grid; grid-template-columns: auto 1fr; gap: 1px 10px; align-items: baseline; }
 #dash-root .lx-kvs .lx-k { color: var(--color-fg-muted); opacity: .8; white-space: nowrap; }
 #dash-root .lx-kvs > span:not(.lx-k) { color: var(--color-fg); min-width: 0; }
@@ -650,6 +654,21 @@
   // Last SD write: whole days since the tag last wrote to the card (it writes once a day).
   const sdGauge = d => grade(Math.min(d, 4), { lo: 0, hi: 4, unit: 'days', fmt: x => String(x), bands: [
     { to: 2, c: G_OK, name: 'written in the last day' }, { to: 3, c: G_WARN, name: '2 days' }, { to: Infinity, c: G_BAD, name: '3 days or more' }] });
+  // Activity: the four movement levels as equal bands, names above (like the power card's level strip),
+  // the mg where each starts below, ▲ at the newest value (0–7 on the doubling scale).
+  const ACT_BANDS = [{ n: 'No movement', s: 'None', c: 'var(--color-fg-muted)', d: 'under 5 mg: about the sensor\u2019s resting noise' }, { n: 'Low', c: 'var(--s7)', d: '5–20 mg' },
+    { n: 'Medium', c: 'var(--s4)', d: '20–80 mg: about walking' }, { n: 'High', c: 'var(--s1)', d: '80 mg and up: running and harder' }];
+  function actGauge(v) {
+    if (v === null || v === undefined || !isFinite(v)) return '';
+    const band = v === 0 ? 0 : v <= 2 ? 1 : v <= 4 ? 2 : 3;
+    const x = v === 0 ? 0.5 : v <= 2 ? 1 + (v - 0.5) / 2 : v <= 4 ? 2 + (v - 2.5) / 2 : 3 + (v - 4.5) / 3;   // position within its band
+    const legend = 'Movement levels (the change of acceleration, averaged over 15 min):\n' + ACT_BANDS.map(b => `${b.n}: ${b.d}`).join('\n');
+    return `<div class="lx-grade lx-grade-c lx-grade-act" title="${esc(legend)}" role="img" aria-label="${esc(`Movement level ${ACT_BANDS[band].n}. ` + legend.replace(/\n/g, '; '))}">`
+      + `<span class="lx-grade-names">${ACT_BANDS.map((b, i) => `<span style="left:${i * 25 + 12.5}%"${i === band ? ' class="on"' : ''}>${b.s || b.n}</span>`).join('')}</span>`
+      + `<div class="lx-grade-bar">${ACT_BANDS.map((b, i) => `<i style="left:${i * 25}%;width:calc(25% - 1px);background:${b.c};opacity:${i === band ? 0.9 : 0.3}"></i>`).join('')}</div>`
+      + `<span class="lx-grade-ptr" style="left:${(x / 4 * 100).toFixed(1)}%"></span>`
+      + `<div class="lx-grade-lab"><span style="left:25%">5</span><span style="left:50%">20</span><span style="left:75%">80<span class="lx-grade-u"> mg</span></span></div></div>`;
+  }
   // Graded scale under a tile, in the style of the power card's level strip: segments to scale,
   // the band the reading is in drawn solid (others faded), the colour-change values below, ▲ at the reading.
   // bands: [{ to, c, name }] rising; a reading v is in the first band with v < to (or v <= to when incl).
@@ -794,14 +813,14 @@
     else if (act && !noMove && (still === 'suspected' || still === 'confirmed')) { lvl = 'No movement'; noMove = true; }   // the still check is newer
     const actSt = noMove && (stillSt === 'ok' || stillSt === '') ? 'warn' : stillSt;
     const al = [
-      act ? `${actOld(act.f) ? `value ${esc(act.v)} (old scale)` : esc(ACT_MG[act.v] || '')} · 15 min to ${esc(sast(act.t).slice(11))}` : 'no activity value yet',
+      act ? `${actOld(act.f) ? `value ${esc(act.v)} (old scale)` : `movement ${esc(ACT_MG[act.v] || '')}`} · 15 min to ${esc(sast(act.t).slice(11))}` : 'no activity value yet',
       still === 'suspected' || still === 'confirmed' ? `<b class="lx-${stillSt}">still${still === 'confirmed' ? ' for a long time' : ''}</b>${stillFor ? `, at least ${esc(stillFor >= 60 ? Math.round(stillFor / 6) / 10 + ' h' : stillFor + ' min')}` : ''}`
         : still === 'moved again' && !noMove ? '<span class="lx-ok">moving again after a still period</span>'
         : lastS ? `last still period ${esc(sast(lastS.time).slice(5))} (${esc(ago(lastS.time))})` : '',
     ].filter(Boolean);
     ka.push(kpi('Activity', lvl ? `<span class="${actSt === 'bad' ? 'lx-bad' : actSt === 'warn' ? 'lx-warn' : ''}">${esc(lvl)}</span>` : '–', '', al.join('<br>'), actSt,
       'levels: no movement under 5 mg, low 5–20 mg, medium 20–80 mg, high 80 mg and up. Face: moving = happy; no movement in the newest cycle or from the tag\'s still check = so-so; no movement for a long time = sad',
-      '', Math.max(act ? act.t : 0, mortNew ? rxTime(mFrame) : mortF ? mortF.time : 0) || null));
+      act && !actOld(act.f) ? actGauge(act.v) : '', Math.max(act ? act.t : 0, mortNew ? rxTime(mFrame) : mortF ? mortF.time : 0) || null));
     if (tstF) { const cs = clockState(), bad = Object.entries(tstF.d.tests).filter(([, v]) => !v).map(([n]) => n); if (cs && !cs.ok) bad.push('clock not synced'); const n = cs ? 7 : 6; k.push(kpi('Self-tests', bad.length ? `${n - bad.length} of ${n}` : `All ${n}`, '', bad.length ? `failed: ${esc(bad.join(', '))}` : cs ? `passed · clock synced${cs.first ? '' : ` since ${esc(sast(cs.since).slice(11))}`}` : 'passed', bad.length ? 'bad' : 'ok', 'sad if any self-test failed or the clock is not set (no GPS fix since start-up)', '', tstF.time)); }
     // Delivery over the selected time range; still to recover counts the last 3 days (all the tag keeps)
     const dpct = dl.sent ? dl.got / dl.sent : null;
