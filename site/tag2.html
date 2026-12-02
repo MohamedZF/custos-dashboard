@@ -320,6 +320,8 @@
   <div class="lx-grid">
     <div class="lx-card"><h3>Orientation changes by hour of day</h3><p class="lx-note">Mean turns per hour (readings where the tag's orientation changed), from the activity frames.</p>
       <div class="lx-chart" id="ch-turns-hod"></div></div>
+    <div class="lx-card"><h3>Orientation changes: daily clock</h3><p class="lx-note">The same mean turns per hour as a 24-hour clock (SAST, midnight at the top), coloured by time of day like the daily activity profile.</p>
+      <div class="lx-chart lx-rose" id="ch-turns-rose"></div></div>
   </div>
   <div class="lx-card"><h3>Activity by time window</h3>
     <p class="lx-note"><b id="win-take">–</b></p>
@@ -998,13 +1000,15 @@
       .on('pointerleave', function () { d3.select(this).attr('fill', 'transparent'); t.style.display = 'none'; });
   }
 
-  function drawRose(box, rows) {
+  // o (optional): slots per day (48 half hours by default), val, label, tip, radius
+  function drawRose(box, rows, o = {}) {
+    const N = o.slots || 48, val = o.val || (d => d.mean);
     if (!rows.some(r => r.n)) return empty(box, 'No activity frames in this period.');
     box.innerHTML = '';
     const W = Math.max(280, box.clientWidth || 380), S = Math.min(W, 380), H = S;
     const cx = W / 2, cy = H / 2, R = S / 2 - 34;
-    const svg = d3.select(box).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H).attr('role', 'img').attr('aria-label', 'Mean activity score by half hour of the day');
-    const r = d3.scaleLinear([0, Math.max(1, d3.max(rows, d => d.mean) || 1)], [0, R]).nice();
+    const svg = d3.select(box).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H).attr('role', 'img').attr('aria-label', o.label || 'Mean activity score by half hour of the day');
+    const r = d3.scaleLinear([0, Math.max(1, d3.max(rows, val) || 1)], [0, R]).nice();
     const ticks = r.ticks(4).filter(v => v > 0);
     const g = svg.append('g').attr('transform', `translate(${cx},${cy})`);
     g.selectAll('circle.ring').data(ticks).join('circle').attr('r', d => r(d)).attr('fill', 'none').attr('stroke', 'var(--cds-chart-grid)');
@@ -1014,19 +1018,19 @@
       g.append('line').attr('x2', Math.sin(a) * R).attr('y2', -Math.cos(a) * R).attr('stroke', 'var(--cds-chart-grid)');
       g.append('text').attr('class', 'lx-tick').attr('x', Math.sin(a) * (R + 16)).attr('y', -Math.cos(a) * (R + 16)).attr('dy', '0.32em').attr('text-anchor', 'middle').text(String(h).padStart(2, '0'));
     });
-    const arc = d3.arc().innerRadius(0).outerRadius(d => r(d.mean)).cornerRadius(2).startAngle(d => (d.k + 0.06) / 48 * 2 * Math.PI).endAngle(d => (d.k + 0.94) / 48 * 2 * Math.PI);
+    const arc = d3.arc().innerRadius(0).outerRadius(d => r(val(d))).cornerRadius(2).startAngle(d => (d.k + 0.06) / N * 2 * Math.PI).endAngle(d => (d.k + 0.94) / N * 2 * Math.PI);
     const t = tip(box);
     g.selectAll('path').data(rows.filter(d => d.n)).join('path').attr('d', arc).attr('fill', d => winColor(winOf(d.h).key)).attr('fill-opacity', 0.85)
       .on('pointerenter', function (ev, d) {
         d3.select(this).attr('fill-opacity', 1);
-        t.innerHTML = `<div class="lx-tip-h">${halfText(d.k)}–${halfText((d.k + 1) % 48)} SAST · ${winOf(d.h).key}</div><div>Mean activity <b>${d.mean.toFixed(2)}</b> of 7</div><div>${d.n} cycles · ${d.active} with any activity</div>`;
+        t.innerHTML = o.tip ? o.tip(d) : `<div class="lx-tip-h">${halfText(d.k)}–${halfText((d.k + 1) % 48)} SAST · ${winOf(d.h).key}</div><div>Mean activity <b>${d.mean.toFixed(2)}</b> of 7</div><div>${d.n} cycles · ${d.active} with any activity</div>`;
         t.style.display = 'block';
         const [px, py] = d3.pointer(ev, box);
         t.style.left = Math.min(Math.max(0, px + 12), box.clientWidth - t.offsetWidth) + 'px'; t.style.top = Math.max(0, py - 10) + 'px';
       })
       .on('pointerleave', function () { d3.select(this).attr('fill-opacity', 0.85); t.style.display = 'none'; });
     ticks.forEach(v => g.append('text').attr('class', 'lx-tick').attr('x', 4).attr('y', -r(v) - 3).text(d3.format('.1f')(v)));
-    svg.append('text').attr('class', 'lx-tick').attr('x', 4).attr('y', 12).text('Radius: mean activity score');
+    svg.append('text').attr('class', 'lx-tick').attr('x', 4).attr('y', 12).text(o.radius || 'Radius: mean activity score');
   }
 
   const bmap = { map: null, layer: null, views: {}, view: 'all', fitted: false };
@@ -1127,6 +1131,8 @@
     $('interp').innerHTML = interpret(B).map(t => `<li>${esc(t)}</li>`).join('');
     const avgBy = (list, h) => { const s = list.filter(x => x.h === h); return { k: h, v: s.length ? Math.round(d3.mean(s, x => x.v) * 10) / 10 : null, n: s.length }; };
     hodBars($('ch-turns-hod'), d3.range(24).map(h => avgBy(B.turns, h)), { empty: 'No activity frames in this period.', tip: d => d.n ? [`${d.v} turns per hour on average`, `${d.n} hour${d.n === 1 ? '' : 's'} reported`] : ['No activity frame for this hour'] });
+    drawRose($('ch-turns-rose'), d3.range(24).map(h => ({ ...avgBy(B.turns, h), h })), { slots: 24, val: d => d.v || 0, label: 'Mean orientation changes by hour of the day', radius: 'Radius: mean turns per hour',
+      tip: d => `<div class="lx-tip-h">${hh(d.h)}–${hh((d.h + 1) % 24)} SAST · ${winOf(d.h).key}</div><div>Mean <b>${d.v}</b> turns per hour</div><div>${d.n} hour${d.n === 1 ? '' : 's'} reported</div>` });
     // time windows
     const aT = d3.sum(B.cycles, c => c.a);
     const W = WINS.map(w => {
