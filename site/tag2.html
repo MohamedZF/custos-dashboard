@@ -286,7 +286,7 @@
   <div class="lx-grid">
     <div class="lx-card"><h3>Activity score per 15-minute cycle</h3><p class="lx-note">How much the animal moved in each 15-minute cycle, 0 (still) to 7, from the activity frames; each frame covers the hour's four cycles. From firmware 0.8.11 it is the cycle's mean movement (the change of the total acceleration, so turning does not count) on a doubling scale: 0 under 5 mg, 1 = 5–10 mg, 2 = 10–20, 3 = 20–40 (about walking), 4 = 40–80, 5 = 80–160, 6 = 160–320, 7 = 320 mg and over (jogging and harder). Older frames, marked "old scale", carry Prof. Meyer's index (turning included), the median of the cycle's readings.</p>
       <div class="lx-chart" id="ch-act"></div></div>
-    <div class="lx-card"><h3>Posture and mortality</h3><p class="lx-note">Pitch range per cycle (head up is positive); a red dot marks a cycle where the pitch did not change at all (no movement). Orientation changes per hour, and the mortality check's latest state.</p>
+    <div class="lx-card"><h3>Posture and activity</h3><p class="lx-note">Pitch range per cycle (head up is positive); a red dot marks a cycle where the pitch did not change at all (no movement). Orientation changes per hour, and the tag's latest still check.</p>
       <dl class="lx-facts" id="mort"></dl>
       <div class="lx-chart" id="ch-pitch"></div></div>
   </div>
@@ -312,8 +312,6 @@
     </div>
     <div class="lx-bmap" id="bmap"></div>
   </div>
-  <div class="lx-card"><h3>Orientation changes by hour of day</h3><p class="lx-note">Mean turns per hour (readings where the tag's orientation changed), from the activity frames.</p>
-    <div class="lx-chart" id="ch-turns-hod"></div></div>
   <div class="lx-card"><h3>Activity by time window</h3>
     <p class="lx-note"><b id="win-take">–</b></p>
     <div class="lx-tbl-wrap"><table class="lx-tbl" id="tbl-windows"></table></div></div>
@@ -367,9 +365,14 @@
   const REFRESH_MS = 60 * 1000;
   const RANGES = { '24h': 24, '7d': 7 * 24, '30d': 30 * 24 };
   const LEVELS = ['full', 'no_sd', 'reduced', 'survival', 'hold'];
-  const TYPE = { position: 'Position', acc: 'Activity', health: 'Health', 'start-up': 'Start-up', mortality: 'Mortality' };
+  const TYPE = { position: 'Position', acc: 'Activity', health: 'Health', 'start-up': 'Start-up', mortality: 'No movement' };
+  // The tag's still check, in activity words (the tag cannot tell whether an animal has died).
+  const MOVE = { normal: 'moving', suspected: 'no movement', confirmed: 'no movement, long', 'moved again': 'moving again' };
+  const moveTxt = v => MOVE[v] || v || '–';
+  // Activity level from an activity value (0 to 7, doubling mg scale): 0 none, 1–2 low, 3–4 medium, 5–7 high.
+  const actLevel = v => v === null || v === undefined ? null : v === 0 ? 'No movement' : v <= 2 ? 'Low' : v <= 4 ? 'Medium' : 'High';
   const FIXTXT = { FIX: 'Fix', FIX_POOR: 'Poor fix', NO_FIX: 'No fix (timed out)', NO_SKY: 'No satellites heard' };
-  const EV = {1:'No supply reading from the PMIC',2:'Started after a power loss or brown-out',3:'Step skipped, supply below its limit',4:'Down to the last power level',5:'Power level changed',6:'Charger found on / unreadable',8:'Nothing from the GPS in a search',9:'No satellite heard, search cut short',10:'GPS search timed out',11:'Poor fix taken',12:'Clock more than 2 s out at a resync',13:'GPS settings not readable / not taken',14:'GPS back-off: cycles skipped after misses',15:'Clock set from the GPS',16:'IMU does not answer',17:'IMU FIFO reads failed',18:'Accelerometer reading too short',19:'Implausible accelerometer reading',20:'Accelerometer readings dropped, queue full',21:'IMU restarted after failing',22:'Mortality: no movement',24:'SPI flash write failed',25:'Damaged flash records skipped',26:'Flash log wrapped before the SD write',27:'RRAM store failed',32:'LSM does not answer',33:'SD card not found',34:'SD write failed',35:'SD card nearly full',36:'LSM was busy',37:'Daily SD write finished',38:'LSM reset through NRST',39:'SD read-back mismatch',40:'Sigfox send error',41:'No reply from the LSM after a frame',42:'Frame skipped, supply too low',43:'Downlink carried out',44:'Downlink not carried out',45:'Downlink asked for, none came',46:'Recovery mode',48:'Bluetooth visit ended (idle)',49:'Bluetooth connection dropped',50:'CONFIG.TXT upload turned down',51:'Bluetooth visit started',52:'New CONFIG.TXT in use',56:'Running on the default settings',57:'Start-up done without the clock set',58:'Restarted by the watchdog',59:'Unexpected reset',60:'Start-up'};
+  const EV = {1:'No supply reading from the PMIC',2:'Started after a power loss or brown-out',3:'Step skipped, supply below its limit',4:'Down to the last power level',5:'Power level changed',6:'Charger found on / unreadable',8:'Nothing from the GPS in a search',9:'No satellite heard, search cut short',10:'GPS search timed out',11:'Poor fix taken',12:'Clock more than 2 s out at a resync',13:'GPS settings not readable / not taken',14:'GPS back-off: cycles skipped after misses',15:'Clock set from the GPS',16:'IMU does not answer',17:'IMU FIFO reads failed',18:'Accelerometer reading too short',19:'Implausible accelerometer reading',20:'Accelerometer readings dropped, queue full',21:'IMU restarted after failing',22:'No movement detected',24:'SPI flash write failed',25:'Damaged flash records skipped',26:'Flash log wrapped before the SD write',27:'RRAM store failed',32:'LSM does not answer',33:'SD card not found',34:'SD write failed',35:'SD card nearly full',36:'LSM was busy',37:'Daily SD write finished',38:'LSM reset through NRST',39:'SD read-back mismatch',40:'Sigfox send error',41:'No reply from the LSM after a frame',42:'Frame skipped, supply too low',43:'Downlink carried out',44:'Downlink not carried out',45:'Downlink asked for, none came',46:'Recovery mode',48:'Bluetooth visit ended (idle)',49:'Bluetooth connection dropped',50:'CONFIG.TXT upload turned down',51:'Bluetooth visit started',52:'New CONFIG.TXT in use',56:'Running on the default settings',57:'Start-up done without the clock set',58:'Restarted by the watchdog',59:'Unexpected reset',60:'Start-up'};
 
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const $ = id => document.getElementById(id);
@@ -737,14 +740,12 @@
     k.push(kpi('GPS', !ps ? '–' : searchOld ? 'Off' : esc(FIXSHORT[ps.d.fix]), '', gpsSub, gpsSt,
       'worst of: the newest search (fix = happy, no fix = so-so, no sky = sad) and backed off (so-so)',
       fix ? (fix.type === 'position' && typeof accM(fix) === 'number' ? accGauge(accM(fix)) : '') + ttfGauge(fix.d.ttf_s, ttf24) : '', ps ? ps.time : null));
-    // Mortality: the state now ("moved again" is back to normal), the last mortality seen, the newest activity value
+    // Activity: the newest activity value as a level, plus the tag's still check (no movement for a while).
     const mFrame = lastOf('mortality');
     const mortNew = mFrame && (!mortF || rxTime(mFrame) >= rxTime(mortF));
-    const mort = mortNew ? 'confirmed' : mortF ? mortF.d.mortality : null;
-    const mortShow = mort === 'moved again' ? 'normal' : mort;
-    const mSt = !mortShow ? '' : mortShow === 'confirmed' ? 'bad' : mortShow === 'suspected' ? 'warn' : 'ok';
-    const lastM = [...all].reverse().find(f => f.d && (f.type === 'mortality' || f.d.mortality === 'suspected' || f.d.mortality === 'confirmed'));
-    const lastMState = lastM ? (lastM.type === 'mortality' ? 'confirmed' : lastM.d.mortality) : null;
+    const still = mortNew ? 'confirmed' : mortF ? mortF.d.mortality : null;
+    const stillSt = !still ? '' : still === 'confirmed' ? 'bad' : still === 'suspected' ? 'warn' : 'ok';
+    const lastS = [...all].reverse().find(f => f.d && (f.type === 'mortality' || f.d.mortality === 'suspected' || f.d.mortality === 'confirmed'));
     let act = null;
     for (const f of all) {
       if (!f.d) continue;
@@ -752,16 +753,18 @@
       else if (f.type === 'position' && f.d.act_median !== undefined && f.d.act_median !== null && (!act || f.time >= act.t)) act = { v: f.d.act_median, t: f.time, f };
     }
     const ACT_MG = ['under 5 mg', '5–10 mg', '10–20 mg', '20–40 mg', '40–80 mg', '80–160 mg', '160–320 mg', '320 mg and up'];
-    const ml = [
-      mortNew ? `<b>mortality frame</b>: confirmed ${esc(sastText(mFrame.d.confirmed || '') || sast(mFrame.time))} after ${esc(mFrame.d.still_min)} min without movement`
-        : mort === 'moved again' ? '<span class="lx-ok">moved again after a mortality</span>' : '',
-      `last: ${lastM ? `<b class="${lastMState === 'confirmed' ? 'lx-bad' : 'lx-warn'}">${esc(lastMState)}</b> ${esc(sast(lastM.time).slice(5))} (${esc(ago(lastM.time))})` : '<span class="lx-ok">none</span> in the frames held'}`,
+    const hp = [...all].reverse().find(f => f.d && f.type === 'position');
+    const stillFor = mortNew ? mFrame.d.still_min : hp && hp.d.still_min_at_least ? hp.d.still_min_at_least : null;
+    const al = [
+      act ? `${actOld(act.f) ? `value ${esc(act.v)} (old scale)` : esc(ACT_MG[act.v] || '')} · 15 min to ${esc(sast(act.t).slice(11))}` : 'no activity value yet',
+      still === 'suspected' || still === 'confirmed' ? `<b class="lx-${stillSt}">still${still === 'confirmed' ? ' for a long time' : ''}</b>${stillFor ? `, at least ${esc(stillFor >= 60 ? Math.round(stillFor / 6) / 10 + ' h' : stillFor + ' min')}` : ''}`
+        : still === 'moved again' ? '<span class="lx-ok">moving again after a still period</span>'
+        : lastS ? `last still period ${esc(sast(lastS.time).slice(5))} (${esc(ago(lastS.time))})` : '',
     ].filter(Boolean);
-    // Activity: the newest 15-minute activity value (no good or bad, so no face)
-    ka.push(kpi('Activity', act ? esc(actOld(act.f) ? String(act.v) : ACT_MG[act.v] || String(act.v)) : '–', '',
-      act ? `level ${esc(act.v)} of 7${actOld(act.f) ? ' (old scale)' : ''} · movement in the 15 min to ${esc(sast(act.t).slice(11))}` : 'none yet', '', '', '', act ? act.t : null));
-    ka.push(kpi('Mortality check', mortShow ? `<span class="lx-${mSt}">${esc(mortShow[0].toUpperCase() + mortShow.slice(1))}</span>` : '–', '', ml.join('<br>'),
-      mSt, 'normal (or moved again) = happy, suspected = so-so, confirmed = sad', '', mortNew ? rxTime(mFrame) : mortF ? mortF.time : null));
+    const lvl = act ? actLevel(act.v) : null;
+    ka.push(kpi('Activity', lvl ? `<span class="${stillSt === 'bad' ? 'lx-bad' : stillSt === 'warn' ? 'lx-warn' : ''}">${esc(lvl)}</span>` : '–', '', al.join('<br>'), stillSt,
+      'levels: no movement under 5 mg, low 5–20 mg, medium 20–80 mg, high 80 mg and up. Face from the tag\'s still check: moving = happy, no movement = so-so, no movement for a long time = sad',
+      '', Math.max(act ? act.t : 0, mortNew ? rxTime(mFrame) : mortF ? mortF.time : 0) || null));
     if (tstF) { const cs = clockState(), bad = Object.entries(tstF.d.tests).filter(([, v]) => !v).map(([n]) => n); if (cs && !cs.ok) bad.push('clock not synced'); const n = cs ? 7 : 6; k.push(kpi('Self-tests', bad.length ? `${n - bad.length} of ${n}` : `All ${n}`, '', bad.length ? `failed: ${esc(bad.join(', '))}` : cs ? `passed · clock synced${cs.first ? '' : ` since ${esc(sast(cs.since).slice(11))}`}` : 'passed', bad.length ? 'bad' : 'ok', 'sad if any self-test failed or the clock is not set (no GPS fix since start-up)', '', tstF.time)); }
     // Delivery over the selected time range; still to recover counts the last 3 days (all the tag keeps)
     const dpct = dl.sent ? dl.got / dl.sent : null;
@@ -900,7 +903,7 @@
     const mF = [...all].reverse().find(f => f.d && (f.type === 'health' || f.type === 'position'));
     const turns = A.reduce((s, f) => s + f.d.turns, 0);
     const hp = [...all].reverse().find(f => f.type === 'position');
-    $('mort').innerHTML = `<div><dt>Mortality check</dt><dd>${mF ? esc(mF.d.mortality) : '–'}</dd></div>
+    $('mort').innerHTML = `<div><dt>Still check</dt><dd>${mF ? esc(moveTxt(mF.d.mortality)) : '–'}</dd></div>
       <div><dt>Still for at least</dt><dd>${hp ? esc(hp.d.still_min_at_least >= 60 ? (hp.d.still_min_at_least / 60) + ' h' : hp.d.still_min_at_least + ' min') : '–'}</dd></div>
       <div><dt>Orientation changes</dt><dd>${esc(turns)} <span style="color:var(--color-fg-muted)">in ${esc(A.length)} h reported</span></dd></div>`;
   }
@@ -1109,7 +1112,6 @@
     drawBMap(B);
     document.querySelectorAll('.lx-leg-inline').forEach(el => { el.innerHTML = WINS.map(w => `<span><span class="lx-leg-dot" style="background:${w.color}"></span>${w.key} <span class="lx-leg-hours">${w.hours}</span></span>`).join(''); });
     const avgBy = (list, h) => { const s = list.filter(x => x.h === h); return { k: h, v: s.length ? Math.round(d3.mean(s, x => x.v) * 10) / 10 : null, n: s.length }; };
-    hodBars($('ch-turns-hod'), d3.range(24).map(h => avgBy(B.turns, h)), { empty: 'No activity frames in this period.', tip: d => d.n ? [`${d.v} turns per hour on average`, `${d.n} hour${d.n === 1 ? '' : 's'} reported`] : ['No activity frame for this hour'] });
     drawRose($('ch-turns-rose'), d3.range(24).map(h => ({ ...avgBy(B.turns, h), h })), { slots: 24, val: d => d.v || 0, label: 'Mean orientation changes by hour of the day', radius: 'Radius: mean turns per hour',
       tip: d => `<div class="lx-tip-h">${hh(d.h)}–${hh((d.h + 1) % 24)} SAST · ${winOf(d.h).key}</div><div>Mean <b>${d.v}</b> turns per hour</div><div>${d.n} hour${d.n === 1 ? '' : 's'} reported</div>` });
     // time windows
@@ -1140,10 +1142,10 @@
   function summary(f) {
     const d = f.d; if (!d) return 'Not a 12-byte Custos frame';
     if (f.recovered) return `Recovered (received ${sast(f.receivedAt).slice(5)}${f.timeKnown ? '' : ', first sent time not known'}) · ` + summary({ ...f, recovered: false });
-    if (d.type === 'position') return `${FIXTXT[d.fix]}${d.position ? ` · ${d.position[0].toFixed(5)}, ${d.position[1].toFixed(5)}` : ' · no position yet'}${d.fix === 'FIX' || d.fix === 'FIX_POOR' ? ` · ${gpsQ(f)}, ${d.ttf_s} s` : ''}${d.battery_mv !== undefined ? ` · supply ≈${vfmt(d.battery_mv)} V` : ''} · activity ${d.act_median}/${d.act_max}${actOld(f) ? ' (old scale)' : ''} · ${d.mortality}`;
+    if (d.type === 'position') return `${FIXTXT[d.fix]}${d.position ? ` · ${d.position[0].toFixed(5)}, ${d.position[1].toFixed(5)}` : ' · no position yet'}${d.fix === 'FIX' || d.fix === 'FIX_POOR' ? ` · ${gpsQ(f)}, ${d.ttf_s} s` : ''}${d.battery_mv !== undefined ? ` · supply ≈${vfmt(d.battery_mv)} V` : ''} · activity ${d.act_median}/${d.act_max}${actOld(f) ? ' (old scale)' : ''} · ${moveTxt(d.mortality)}`;
     if (d.type === 'acc') return `activity ${d.act_median.map(a => a === null ? '–' : a).join(' ')}${actOld(f) ? ' (old scale)' : ''} · pitch ${d.pitch_min_deg.map((a, i) => a === null ? '–' : `${a}…${d.pitch_max_deg[i]}°`).join(' ')} · ${d.turns}${d.layout === 2 && d.turns === 6 ? '+' : ''} turns`;
-    if (d.type === 'mortality') return `MORTALITY CONFIRMED ${sastText(d.confirmed || '')} · ${d.still_min} min without movement · the check saw at most ${d.check_max_mg}${d.check_max_mg === 63 ? '+' : ''} mg (breathing would show more) · last position ${d.position ? `${d.position[0].toFixed(5)}, ${d.position[1].toFixed(5)}` : 'not known'} · ${d.temp_c} °C · supply ≈${vfmt(d.battery_mv)} V`;
-    if (d.type === 'health') return `supply ${vfmt(d.supply_mv)} V (low ${vfmt(d.supply_min_mv)}) · level ${d.level} · ${d.temp_c} °C · ${d.errors} event${d.errors === 1 ? '' : 's'}${d.errors ? ` (last ${d.last_error}: ${EV[d.last_error] || 'unknown'})` : ''} · GPS ${missTxt(f)} · ${d.mortality}`;
+    if (d.type === 'mortality') return `NO MOVEMENT for ${d.still_min} min (${sastText(d.confirmed || '')}) · the check saw at most ${d.check_max_mg}${d.check_max_mg === 63 ? '+' : ''} mg · last position ${d.position ? `${d.position[0].toFixed(5)}, ${d.position[1].toFixed(5)}` : 'not known'} · ${d.temp_c} °C · supply ≈${vfmt(d.battery_mv)} V`;
+    if (d.type === 'health') return `supply ${vfmt(d.supply_mv)} V (low ${vfmt(d.supply_min_mv)}) · level ${d.level} · ${d.temp_c} °C · ${d.errors} event${d.errors === 1 ? '' : 's'}${d.errors ? ` (last ${d.last_error}: ${EV[d.last_error] || 'unknown'})` : ''} · GPS ${missTxt(f)} · ${moveTxt(d.mortality)}`;
     return `${d.reason} · ${FIXTXT[d.fix]}${d.position ? ` · ${d.position[0].toFixed(5)}, ${d.position[1].toFixed(5)}` : ''} · supply ≈${vfmt(d.battery_mv)} V · firmware ${d.version || d.firmware}, settings ${d.config}${d.boots !== undefined ? ` · start-up ${d.boots}` : ''}`;
   }
   // ---------- slots: one row per 15-minute cycle ----------
@@ -1185,7 +1187,7 @@
         const f = starts[si], mo = f.type === 'mortality';
         if (!mo) restarted = true;
         if (slotFilter === 'gaps' && !mo) continue;
-        rows.push(`<tr class="st-unsched"><td style="white-space:nowrap">${esc(sast(f.time))}</td><td>${mo ? 'Spare slot' : 'Not scheduled'}</td><td><span class="lx-chip ty-${mo ? 'mortality' : 'start-up'}">${esc(TYPE[f.type] || 'Start-up')}</span> <span class="lx-muted">#${esc(f.seq)}</span></td><td class="slot-st">${mo ? 'Mortality confirmed: sent in a spare slot, outside the schedule' : 'Start-up frame (sent after a restart, outside the slots)'}</td><td>${geoText(esc(summary(f)))}</td></tr>`);
+        rows.push(`<tr class="st-unsched"><td style="white-space:nowrap">${esc(sast(f.time))}</td><td>${mo ? 'Spare slot' : 'Not scheduled'}</td><td><span class="lx-chip ty-${mo ? 'mortality' : 'start-up'}">${esc(TYPE[f.type] || 'Start-up')}</span> <span class="lx-muted">#${esc(f.seq)}</span></td><td class="slot-st">${mo ? 'No movement for a long time: sent in a spare slot, outside the schedule' : 'Start-up frame (sent after a restart, outside the slots)'}</td><td>${geoText(esc(summary(f)))}</td></tr>`);
       }
       let st, cls;
       if (cyc.some(f => !f.recovered)) { st = 'On time'; cls = 'st-ok'; nOk++; }
@@ -1288,9 +1290,9 @@
   // ---------- downlinks (the downlink server, cloud/downlink-worker in TAG-CODE) ----------
   // The encoder is the app's (lib/downlink.dart): keep the ids and byte layout in step with it and the firmware.
   const DL_URL = 'https://custos-downlink.custos-downlink.workers.dev';
-  const DL_SET = [[1,'gps','search_max_s','Longest search','n','s'],[2,'gps','first_search_s','First search after start-up','n','s'],[3,'gps','no_sky_s','Give up with no sky after','n','s'],[4,'gps','min_sats','Satellites needed','n',''],[5,'gps','backoff_misses','Misses before backing off (0 = off)','n',''],[6,'gps','backoff_max_min','Longest back-off','n','min'],[7,'gps','eph_refresh_h','Ephemeris refresh (0 = off)','n','h'],[8,'gps','eph_on_s','Stay on for the ephemeris','n','s'],[9,'acc','every_s','A reading every','n','s'],[10,'acc','hz','Rate','hz','Hz'],[11,'acc','burst_s','Reading length','n','s'],[12,'sd','time_utc','Time of day (SAST)','time',''],[13,'sd','max_min','Longest write per cycle','n','min'],[14,'sd','retries','Retries','n',''],[15,'bluetooth','window_s','Window length','n','s'],[16,'bluetooth','first_s','After start-up','n','s'],[17,'bluetooth','idle_min','Disconnect when idle for','n','min'],[18,'bluetooth','drop_wait_min','Advertise after a dropped link','n','min'],[19,'mortality','suspect_min','Suspected after','n','min'],[20,'mortality','confirm_min','Confirmed after','n','min'],[21,'mortality','still_mg','Still within','n','mg'],[22,'mortality','still_deg','Turned less than','n','°'],[23,'general','resume_mv','Resume margin','n','mV'],[24,'general','leds','LEDs','onoff',''],[32,null,'min_mv','From (lower limit)','n','mV'],[33,null,'gps','GPS','onoff',''],[34,null,'acc','Accelerometer','onoff',''],[35,null,'sd','SD write','onoff',''],[36,null,'sigfox','Sigfox frames','sigfox',''],[37,null,'ble','Bluetooth','ble','']]
+  const DL_SET = [[1,'gps','search_max_s','Longest search','n','s'],[2,'gps','first_search_s','First search after start-up','n','s'],[3,'gps','no_sky_s','Give up with no sky after','n','s'],[4,'gps','min_sats','Satellites needed','n',''],[5,'gps','backoff_misses','Misses before backing off (0 = off)','n',''],[6,'gps','backoff_max_min','Longest back-off','n','min'],[7,'gps','eph_refresh_h','Ephemeris refresh (0 = off)','n','h'],[8,'gps','eph_on_s','Stay on for the ephemeris','n','s'],[9,'acc','every_s','A reading every','n','s'],[10,'acc','hz','Rate','hz','Hz'],[11,'acc','burst_s','Reading length','n','s'],[12,'sd','time_utc','Time of day (SAST)','time',''],[13,'sd','max_min','Longest write per cycle','n','min'],[14,'sd','retries','Retries','n',''],[15,'bluetooth','window_s','Window length','n','s'],[16,'bluetooth','first_s','After start-up','n','s'],[17,'bluetooth','idle_min','Disconnect when idle for','n','min'],[18,'bluetooth','drop_wait_min','Advertise after a dropped link','n','min'],[19,'mortality','suspect_min','No movement after','n','min'],[20,'mortality','confirm_min','No movement, long, after','n','min'],[21,'mortality','still_mg','Still within','n','mg'],[22,'mortality','still_deg','Turned less than','n','°'],[23,'general','resume_mv','Resume margin','n','mV'],[24,'general','leds','LEDs','onoff',''],[32,null,'min_mv','From (lower limit)','n','mV'],[33,null,'gps','GPS','onoff',''],[34,null,'acc','Accelerometer','onoff',''],[35,null,'sd','SD write','onoff',''],[36,null,'sigfox','Sigfox frames','sigfox',''],[37,null,'ble','Bluetooth','ble','']]
     .map(([id, sec, key, label, kind, unit]) => ({ id, sec, key, label, kind, unit }));
-  const DL_GROUPS = [['gps', 'GPS'], ['acc', 'Accelerometer'], ['sd', 'SD card'], ['bluetooth', 'Bluetooth'], ['mortality', 'Mortality'], ['general', 'General'], [null, 'Power levels']];
+  const DL_GROUPS = [['gps', 'GPS'], ['acc', 'Accelerometer'], ['sd', 'SD card'], ['bluetooth', 'Bluetooth'], ['mortality', 'Still check'], ['general', 'General'], [null, 'Power levels']];
   const DL_SIGFOX = ['all', 'acc_health', 'every_6h', 'off'], DL_BLE = ['every', 'hourly', 'every_6h', 'off'], DL_CODES = '-PAHD';
   const DL_LEVELS = ['full', 'no_sd', 'reduced', 'survival', 'hold'];
   const DL_FRAMES = { P: 'Position', A: 'Activity', H: 'Health', D: 'Downlink', '-': 'None' };
@@ -1561,8 +1563,8 @@
   // ---------- Settings & info: a page view (#info) of the tag's state and every setting ----------
   // Settings come from the tag's CONFIG.TXT on the downlink server (dlCfg), with setting downlinks that
   // reached the tag since then applied (dlChangedSince); state comes from the newest frames.
-  const INFO_SECTIONS = [['general', 'General'], ['gps', 'GPS'], ['acc', 'Accelerometer'], ['sd', 'SD card'], ['bluetooth', 'Bluetooth'], ['mortality', 'Mortality']];
-  const INFO_LABELS = { 'gps.hacc': 'Fix accepted at accuracy (up to X m from Y s on)', 'gps.settle_s': 'Then on for a better fix, up to (s)', 'gps.hacc_good': '...unless accuracy reaches (m)', 'gps.hdop': 'Fix accepted at HDOP (only if the GPS gives no accuracy)', 'mortality.still_hp_mg': 'Still in the breathing check, within (mg)', 'mortality.check_min': 'Breathing check before confirming (min)', 'gps.systems': 'Satellite systems', 'acc.hz': 'Rate' };
+  const INFO_SECTIONS = [['general', 'General'], ['gps', 'GPS'], ['acc', 'Accelerometer'], ['sd', 'SD card'], ['bluetooth', 'Bluetooth'], ['mortality', 'Still check']];
+  const INFO_LABELS = { 'gps.hacc': 'Fix accepted at accuracy (up to X m from Y s on)', 'gps.settle_s': 'Then on for a better fix, up to (s)', 'gps.hacc_good': '...unless accuracy reaches (m)', 'gps.hdop': 'Fix accepted at HDOP (only if the GPS gives no accuracy)', 'mortality.still_hp_mg': 'Still in the second check, within (mg)', 'mortality.check_min': 'Second check before reporting (min)', 'gps.systems': 'Satellite systems', 'acc.hz': 'Rate' };
   const INFO_LEVEL_KEYS = [['min_mv', 'From (PMIC)', 'mV'], ['gps', 'GPS', ''], ['acc', 'Accelerometer', ''], ['sd', 'SD write', ''], ['sigfox', 'Sigfox frames', ''], ['ble', 'Bluetooth', '']];
   const infoOn = () => location.hash === '#info';
   function infoShow() {
@@ -1586,7 +1588,7 @@
     t += row('Self-tests', tstF ? Object.entries(tstF.d.tests).map(([n, ok]) => `${ok ? '✓' : '✗'} ${esc(n)}`).join(' · ') : '–');
     // Power and state
     let p = h ? row('Supply', `${esc(vfmt(h.d.supply_mv))} V <span class="lx-sub2">(PMIC; lowest that hour ${esc(vfmt(h.d.supply_min_mv))} V)</span>`) + row('Power level', `${esc(h.d.level)} · ${esc(LEVELS[h.d.level] || '?')}`)
-      + row('Chip temperature', `${esc(h.d.temp_c)} °C`) + row('Mortality', esc(h.d.mortality)) + row('Restarts in the last hour', esc(h.d.restarts))
+      + row('Chip temperature', `${esc(h.d.temp_c)} °C`) + row('Still check', esc(moveTxt(h.d.mortality))) + row('Restarts in the last hour', esc(h.d.restarts))
       + row('Events in the last hour', `${esc(h.d.errors)}${h.d.errors ? ` · last ${esc(h.d.last_error)}: ${esc(EV[h.d.last_error] || 'unknown')}` : ''}`)
       + row('From health frame', esc(sast(h.time))) : row('Health', 'no health frame yet');
     // SD, GPS, Sigfox
@@ -1648,7 +1650,7 @@
   // and opened here with the same password); one row per frame as received, resends included.
   const CSV_FIRST = ['received_sast', 'received_utc', 'seq', 'type', 'resent', 'first_sent_sast', 'frame_time_sast', 'raw_hex',
     'rssi_dbm', 'snr_db', 'station'];
-  const CSV_ORDER = ['fix', 'lat', 'lon', 'accuracy_m', 'hdop', 'ttf_s', 'act_median', 'act_max', 'activity_scale', 'mortality', 'still_min_at_least',
+  const CSV_ORDER = ['fix', 'lat', 'lon', 'accuracy_m', 'hdop', 'ttf_s', 'act_median', 'act_max', 'activity_scale', 'still_check', 'still_min_at_least',
     'pitch_min_deg', 'pitch_max_deg', 'roll_deg', 'turns', 'supply_mv', 'supply_min_mv', 'level', 'temp_c', 'tests',
     'errors', 'last_error', 'days_waiting', 'last_sd', 'days_since_sd', 'sd_free_pct', 'gps_misses', 'restarts',
     'visits', 'reason', 'battery_mv', 'version', 'firmware', 'config', 'boots', 'layout'];
@@ -1667,7 +1669,7 @@
     for (const f of [...frames].sort((a, b) => a.time - b.time)) {
       let d = null;
       try { if (f.data && f.data.length === 24) d = CustosFrames.decode(CustosFrames.hexToBytes(f.data), CustosFrames.layoutFor(TAG, f.time)); } catch (e) {}
-      const r = { received_sast: sastSec(f.time), received_utc: utcText(f.time), seq: f.seq, type: d ? d.type : 'unknown',
+      const r = { received_sast: sastSec(f.time), received_utc: utcText(f.time), seq: f.seq, type: d ? (d.type === 'mortality' ? 'no-movement' : d.type) : 'unknown',
         resent: d && d.resent ? 'yes' : '', raw_hex: f.data || '', rssi_dbm: f.rssi ?? '', snr_db: f.snr ?? '', station: f.station || '' };
       if (d) {
         const ft = d.fix_time || d.hour_end || d.cycle_end || d.sent || d.confirmed;
@@ -1679,6 +1681,7 @@
         for (const [k, v] of Object.entries(d)) {
           if (['type', 'resent', 'fix_time', 'hour_end', 'cycle_end', 'sent', 'confirmed'].includes(k)) continue;
           if (k === 'position') { r.lat = v ? v[0] : ''; r.lon = v ? v[1] : ''; continue; }
+          if (k === 'mortality') { r.still_check = moveTxt(v); continue; }
           r[k] = csvValue(k, v);
           if (!CSV_ORDER.includes(k)) extra.add(k);
         }
