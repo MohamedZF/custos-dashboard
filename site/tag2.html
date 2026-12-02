@@ -396,16 +396,30 @@
     let i = C.length - 1; while (i > 0 && (clockOf(C[i - 1]) !== null) === ok) i--;
     return { ok, f: c, since: C[i].time, first: i === 0 };
   }
-  // Last SD write, from the health frames' whole days since it (a restart also counts as one): it fell
-  // between the last frame that still said 1 day or more and the first that says 0 again.
+  // Last SD write. The tag reports whole days since it, but a restart also resets that count, so
+  // it is only trusted when the later frame has no restarts. The data waiting in flash (whole days,
+  // rounded up) is the steadier sign: it drops after a write, and the last write can be no older
+  // than it, so anything found further back than that is stale and ignored.
   function sdWrite() {
     const H = all.filter(f => f.type === 'health' && f.d), h = H[H.length - 1];
     if (!h) return null;
-    if (h.d.days_since_sd > 0) return { h };
+    const wait = h.d.days_waiting ?? 0;
+    if (h.d.days_since_sd > 0) return { h, age: Math.max(h.d.days_since_sd, wait - 1) };
     for (let i = H.length - 1; i > 0; i--) {
-      if (H[i - 1].d.days_since_sd > 0) return H[i].time - H[i - 1].time <= 3 * 3600 ? { h, from: H[i - 1].time, to: H[i].time } : { h };
+      const a = H[i - 1].d, b = H[i].d;
+      if (h.time - H[i].time > Math.max(wait, 1) * 86400 + 3600) break;
+      const drop = (b.days_waiting ?? 0) < (a.days_waiting ?? 0) || (a.days_since_sd > 0 && b.days_since_sd === 0 && !b.restarts);
+      if (drop && H[i].time - H[i - 1].time <= 3 * 3600) return { h, from: H[i - 1].time, to: H[i].time, age: (h.time - H[i].time) / 86400 };
     }
-    return { h };
+    return { h, age: Math.max(0, wait - 1) };
+  }
+  // The card's big text and the line under it
+  function sdText(sw) {
+    const d = sw.h.d, wait = d.days_waiting ?? 0;
+    if (sw.to) return { big: ago(sw.to).replace(' ago', ''), ago: `about ${ago(sw.to)}`, when: `between ${sast(sw.from).slice(11)} and ${sast(sw.to).slice(11)}` };
+    if (d.days_since_sd > 0) return { big: `Over ${d.days_since_sd} day${d.days_since_sd === 1 ? '' : 's'}`, ago: `over ${d.days_since_sd} day${d.days_since_sd === 1 ? '' : 's'} ago`, when: 'no write since' };
+    if (wait <= 1) return { big: 'Under 1 day', ago: 'within the last day', when: 'within the last day' };
+    return { big: `${wait - 1}–${wait} days`, ago: `${wait - 1}–${wait} days ago`, when: 'from the data waiting' };
   }
   const median = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
   const vfmt = mv => (mv / 1000).toFixed(mv % 100 ? 2 : 1);
@@ -645,11 +659,9 @@
       rssi === null ? '' : rssi >= -125 ? 'ok' : rssi >= -135 ? 'warn' : 'bad', 'median RSSI: happy from −125 dBm, sad below −135 dBm (frames start to go missing)'));
     const sw = sdWrite();
     if (sw) {
-      const d = sw.h.d, res = d.last_sd, wait = d.days_waiting;
-      const big = d.days_since_sd > 0 ? `Over ${d.days_since_sd} day${d.days_since_sd === 1 ? '' : 's'}` : sw.to ? ago(sw.to).replace(' ago', '') : 'Under 1 day';
-      const when = sw.to ? `between ${sast(sw.from).slice(11)} and ${sast(sw.to).slice(11)}` : d.days_since_sd > 0 ? 'no write since' : 'within the last day';
+      const d = sw.h.d, res = d.last_sd, wait = d.days_waiting, { big, when } = sdText(sw);
       k.push(kpi('Last SD write', esc(big), '', `${esc(when)} · ${esc(res)}${d.sd_free_pct !== null ? ` · ${esc(d.sd_free_pct)}% free` : ''}<br>${esc(wait)} day${wait === 1 ? '' : 's'} of data waiting in flash`,
-        res === 'failed' || res === 'no card' || d.days_since_sd >= 3 ? 'bad' : res === 'partial' || d.days_since_sd >= 2 ? 'warn' : 'ok',
+        res === 'failed' || res === 'no card' || sw.age >= 3 ? 'bad' : res === 'partial' || sw.age >= 2 ? 'warn' : 'ok',
         'the tag writes once a day (12:00 SAST) when the supply is at the full level; so-so at 2 days or a partial write, sad at 3 days, a failed write or no card'));
     }
     $('kpis').innerHTML = k.join('');
@@ -1493,7 +1505,7 @@
       + row('From health frame', esc(sast(h.time))) : row('Health', 'no health frame yet');
     // SD, GPS, Sigfox
     const fix = [...all].reverse().find(f => f.d && (f.type === 'position' || f.type === 'start-up') && f.d.position && (f.d.fix === 'FIX' || f.d.fix === 'FIX_POOR'));
-    let s = h ? row('Last SD write', `${esc(sw && sw.to ? `about ${ago(sw.to)}` : h.d.days_since_sd ? `over ${h.d.days_since_sd} day${h.d.days_since_sd === 1 ? '' : 's'} ago` : 'within the last day')} · ${esc(h.d.last_sd)}`)
+    let s = h ? row('Last SD write', `${esc(sw ? sdText(sw).ago : 'not known')} · ${esc(h.d.last_sd)}`)
       + row('SD card free', h.d.sd_free_pct === null ? 'not known' : `${esc(h.d.sd_free_pct)}%`) + row('Data waiting in flash', `${esc(h.d.days_waiting)} day${h.d.days_waiting === 1 ? '' : 's'}`) : '';
     s += row('Last GPS fix', fix ? `${esc(ago(fix.time))} · ${esc(fix.d.position[0].toFixed(5))}, ${esc(fix.d.position[1].toFixed(5))}` : 'none yet');
     if (h) s += row('GPS misses', esc(missTxt(h)));
