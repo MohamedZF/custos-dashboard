@@ -14,6 +14,10 @@
 <link rel="stylesheet" href="common.css">
 <style>
 #dash-root .lx { display: flex; flex-direction: column; gap: var(--cds-gap-lg); }
+#dash-root .lx-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 0 0 var(--cds-gap-xs); }
+#dash-root .lx-title-row h1 { margin: 0 !important; }
+#dash-root .lx-untested { display: inline-flex; line-height: 0; }
+#dash-root .lx-untested[hidden] { display: none; }
 #dash-root .lx-head h1 { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: 0 0 var(--cds-gap-xs); }
 #dash-root .lx-take { color: var(--color-fg-muted); font-size: var(--cds-font-size-body); margin: 0; max-width: 60rem; line-height: 1.5; }
 #dash-root .lx-meta { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); margin-top: var(--cds-gap-xs); }
@@ -200,7 +204,8 @@
 <div class="lx" hidden>
   <header class="lx-head">
     <a class="lx-back" href="./">← All tags</a>
-    <h1 id="name">Custos tag</h1>
+    <div class="lx-title-row"><h1 id="name">Custos tag</h1>
+      <span class="lx-untested" id="untested" role="status" aria-label="Untested: this tag has not passed the dashboard's functional tests yet" title="Untested: this tag has not passed the dashboard's functional tests yet"><svg width="170" height="36" viewBox="0 0 170 36" aria-hidden="true"><defs><clipPath id="ut-clip"><rect x="1" y="1" width="168" height="34" rx="3"/></clipPath><pattern id="ut-hz" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="10" fill="#111"/></pattern></defs><g clip-path="url(#ut-clip)"><rect width="170" height="36" fill="#ffd23f"/><polygon points="0,0 22,0 0,22" fill="url(#ut-hz)"/><polygon points="170,36 148,36 170,14" fill="url(#ut-hz)"/><polygon points="170,0 152,0 170,18" fill="url(#ut-hz)"/><polygon points="0,36 18,36 0,18" fill="url(#ut-hz)"/></g><rect x="1" y="1" width="168" height="34" rx="3" fill="none" stroke="#111" stroke-width="2"/><path d="M38 8 L48 27 L28 27 Z" fill="none" stroke="#111" stroke-width="2" stroke-linejoin="round"/><rect x="37" y="14" width="2" height="7" fill="#111"/><rect x="37" y="23" width="2" height="2" fill="#111"/><text x="54" y="23.5" font-family="system-ui, sans-serif" font-size="14" font-weight="800" letter-spacing="1.5" fill="#111">UNTESTED</text></svg></span></div>
     <p class="lx-take" id="take">Custos V12 tag. Every Sigfox frame reaches this page a few minutes after the backend receives it. Times are SAST.</p>
     <div class="lx-meta lx-meta-row"><span class="lx-status"><i></i><span id="updated">Loading…</span></span><span class="lx-clock" id="clock" aria-label="Time now, SAST"></span><button type="button" class="lx-link-btn" data-lock-now>Lock</button></div>
     <div class="lx-range-row">
