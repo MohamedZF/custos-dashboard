@@ -879,10 +879,13 @@
     const gpsL = latch('gps', gpsMiss ? gpsMiss.time : null, `No GPS fix (${gpsMiss ? FIXSHORT[gpsMiss.d.fix] || gpsMiss.d.fix : ''}) since`);
     // Position and GPS in one tile: the newest fix (age and place) and what the newest search got
     const posSt = fixAgeH === null || fixAgeH > 12 ? 'bad' : fixAgeH > 2 ? 'warn' : 'ok';
-    const pgSt = gpsL ? 'bad' : [posSt, gpsSt].reduce((a, b) => rank[b] > rank[a] ? b : a, '');
+    // An acknowledgement clears the event until the next one: while the acknowledged run of misses goes on, the tile is not coloured by it
+    const gpsAcked = gpsMiss && !gpsL && ps && !isFix(ps);
+    const pgSt = gpsL ? 'bad' : gpsAcked ? 'ok' : [posSt, gpsSt].reduce((a, b) => rank[b] > rank[a] ? b : a, '');
+    const skyCls = gpsAcked ? '' : SKY_ST[ps && !searchOld ? ps.d.fix : ''] === 'bad' ? 'lx-bad' : SKY_ST[ps && !searchOld ? ps.d.fix : ''] === 'warn' ? 'lx-warn' : '';
     const gpsWord = !ps ? '\u2013' : searchOld ? 'Off' : FIXSHORT[ps.d.fix];
     ka.push(kpi('Position', fix ? esc(ago(fix.time)) : 'No fix yet', '',
-      `${fix ? geo(fix.d.position[0], fix.d.position[1]) : 'no position in the frames held'}<br>GPS: <b class="${SKY_ST[ps && !searchOld ? ps.d.fix : ''] === 'bad' ? 'lx-bad' : SKY_ST[ps && !searchOld ? ps.d.fix : ''] === 'warn' ? 'lx-warn' : ''}">${esc(gpsWord)}</b> \u00b7 ${gpsSub}`,
+      `${fix ? geo(fix.d.position[0], fix.d.position[1]) : 'no position in the frames held'}<br>GPS: <b class="${skyCls}">${esc(gpsWord)}</b> \u00b7 ${gpsSub}`,
       pgSt, 'worst of: the age of the newest fix (happy within 2 h, sad after 12 h), the newest search (fix = happy, no fix = so-so, no sky = sad) and backed off (so-so); red until a search without a fix is acknowledged',
       gpsL ? gpsL.html : '', Math.max(fix ? fix.time : 0, ps ? ps.time : 0) || null));
     // Fix quality: accuracy and time to fix of the newest fix
@@ -913,16 +916,19 @@
     if (act && !noMove && act.t > stillT && (still === 'suspected' || still === 'confirmed')) { still = 'moved again'; stillSt = 'ok'; }
     else if (act && !noMove && (still === 'suspected' || still === 'confirmed')) { lvl = 'No movement'; noMove = true; }   // the still check is newer
     const actSt = noMove && (stillSt === 'ok' || stillSt === '') ? 'warn' : stillSt;
-    const al = [
-      act ? `${actOld(act.f) ? `value ${esc(act.v)} (old scale)` : `activity ${esc(act.v)} of 7`} · 15 min to ${esc(sast(act.t).slice(11))}` : 'no activity value yet',
-      still === 'suspected' || still === 'confirmed' ? `<b class="lx-${stillSt}">still${still === 'confirmed' ? ' for a long time' : ''}</b>${stillFor ? `, at least ${esc(stillFor >= 60 ? Math.round(stillFor / 6) / 10 + ' h' : stillFor + ' min')}` : ''}`
-        : still === 'moved again' && !noMove ? '<span class="lx-ok">moving again after a still period</span>'
-        : lastS ? `last still period ${esc(sast(lastS.time).slice(5))} (${esc(ago(lastS.time))})` : '',
-    ].filter(Boolean);
     // No activity: the newest run of still checks (no movement for a while) stays red until acknowledged
     const actEv = runStart(all.filter(f => f.d && (f.type === 'mortality' || f.d.mortality !== undefined)), f => f.type === 'mortality' || f.d.mortality === 'suspected' || f.d.mortality === 'confirmed');
     const actL = latch('act', actEv ? (actEv.type === 'mortality' ? rxTime(actEv) : actEv.time) : null, 'No activity (still check) since');
-    ka.push(kpi('Activity', lvl ? `<span class="${actL || actSt === 'bad' ? 'lx-bad' : actSt === 'warn' ? 'lx-warn' : ''}">${esc(lvl)}</span>` : '–', '', al.join('<br>'), actL ? 'bad' : actSt,
+    // An acknowledgement clears the event until the next one: no colour from the acknowledged still period or no movement
+    const actAcked = actEv && !actL && (noMove || still === 'suspected' || still === 'confirmed');
+    const al = [
+      act ? `${actOld(act.f) ? `value ${esc(act.v)} (old scale)` : `activity ${esc(act.v)} of 7`} · 15 min to ${esc(sast(act.t).slice(11))}` : 'no activity value yet',
+      still === 'suspected' || still === 'confirmed' ? `<b class="lx-${actL ? 'bad' : actAcked ? 'ok' : stillSt}">still${still === 'confirmed' ? ' for a long time' : ''}</b>${stillFor ? `, at least ${esc(stillFor >= 60 ? Math.round(stillFor / 6) / 10 + ' h' : stillFor + ' min')}` : ''}`
+        : still === 'moved again' && !noMove ? '<span class="lx-ok">moving again after a still period</span>'
+        : lastS ? `last still period ${esc(sast(lastS.time).slice(5))} (${esc(ago(lastS.time))})` : '',
+    ].filter(Boolean);
+    const actShow = actL ? 'bad' : actAcked ? 'ok' : actSt;
+    ka.push(kpi('Activity', lvl ? `<span class="${actShow === 'bad' ? 'lx-bad' : actShow === 'warn' ? 'lx-warn' : ''}">${esc(lvl)}</span>` : '–', '', al.join('<br>'), actShow,
       'levels by activity score (0 to 7): no movement 0, low 1–2, medium 3–4, high 5–7. Face: moving = happy; no movement in the newest cycle or from the tag\'s still check = so-so; no movement for a long time = sad',
       (actL ? actL.html : '') + (act && !actOld(act.f) ? actGauge(act.v) : ''), Math.max(act ? act.t : 0, mortNew ? rxTime(mFrame) : mortF ? mortF.time : 0) || null));
     // Orientation: orientation changes (turns) in the newest activity frame's hour, and the newest cycle's head angle.
@@ -963,7 +969,7 @@
     k.push(kpi('Last reset', suLast ? esc(RESET_SHORT[suLast.d.reason] || suLast.d.reason || '?') : 'None', '', suLast
       ? `${esc(ago(suLast.time))}${suLast.d.reason === 'by hand or downlink' ? ' (downlink or by hand)' : ''} · firmware ${esc(suLast.d.version || '–')}<br>${esc(RS)}: watchdog ${esc(nOf('watchdog'))} · downlink ${esc(nOf('by hand or downlink'))} · Bluetooth ${esc(nOf('after a Bluetooth visit'))} \u00b7 firmware update ${esc(nOf('firmware update'))}${fwLine}${wdLast && suLast.d.reason !== 'watchdog' ? `<br>last watchdog ${esc(ago(wdLast.time))}` : ''}`
       : 'no start-up frame in the frames held',
-      resetL || fwL ? 'bad' : wdAgeH === null || wdAgeH >= 168 ? 'ok' : wdAgeH >= 24 ? 'warn' : 'bad', 'reason from the start-up frames; red until the newest reset (any cause, e.g. a firmware update) is acknowledged; after that the face follows watchdog resets: sad after one in the last 24 h, so-so within 7 days, happy otherwise', (resetL ? resetL.html : '') + (fwL ? fwL.html : ''), suLast ? suLast.time : null));
+      resetL || fwL ? 'bad' : suLast ? 'ok' : '', 'reason from the start-up frames; red until the newest reset (any cause: watchdog, firmware update, downlink, Bluetooth\u2026) or firmware change is acknowledged, then happy until the next one', (resetL ? resetL.html : '') + (fwL ? fwL.html : ''), suLast ? suLast.time : null));
     // Delivery over the selected time range; still to recover counts the last 3 days (all the tag keeps)
     const dpct = dl.sent ? dl.got / dl.sent : null;
     const RANGE_TXT = { '24h': 'the last 24 hours', '7d': 'the last 7 days', '30d': 'the last 30 days' }, RANGE_SHORT = { '24h': '24 h', '7d': '7 days', '30d': '30 days' };
