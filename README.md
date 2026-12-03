@@ -90,15 +90,15 @@ A frame usually shows on the site 2 to 4 minutes after the backend receives it.
 
 ### Acknowledging alarms (V12 page)
 
-Three top tiles stay red until someone presses **Acknowledge** on them: **Last reset** (any reset, e.g. a firmware update, watchdog, downlink or Bluetooth), **Activity** (the tag's still check: no movement for a while) and **GPS** (a search without a fix). One acknowledgement covers a whole episode (a run of GPS misses, a still period); a new reset, a new still period or a new run of misses turns the tile red again.
+Three top tiles stay red until someone presses **Acknowledge** on them: **Last reset** (any reset, e.g. a firmware update, watchdog, downlink or Bluetooth, and separately any firmware version change), **Activity** (the tag's still check: no movement for a while) and **GPS** (a search without a fix). One acknowledgement covers a whole episode (a run of GPS misses, a still period); a new reset, a new still period or a new run of misses turns the tile red again.
 
 Acknowledgements are shared through the downlink server, with the same Bearer key (`DASH_KEY`) and CORS settings as its other endpoints. The server needs two endpoints:
 
 ```
 GET  /acks/<TAG>
-  -> 200 { "acks": { "reset": <unix s>, "act": <unix s>, "gps": <unix s> } }   (a missing key = never acknowledged)
+  -> 200 { "acks": { "reset": <unix s>, "fw": <unix s>, "act": <unix s>, "gps": <unix s> } }   (a missing key = never acknowledged)
 
-POST /acks/<TAG>   body: { "key": "reset" | "act" | "gps", "t": <unix s> }
+POST /acks/<TAG>   body: { "key": "reset" | "fw" | "act" | "gps", "t": <unix s> }
   -> keep max(stored, t) for that key, then answer like GET
 ```
 
