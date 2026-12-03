@@ -703,6 +703,21 @@
       + `<span class="lx-grade-ptr" style="left:${(x / 4 * 100).toFixed(1)}%"></span>`
       + `<div class="lx-grade-lab"><span style="left:25%">1</span><span style="left:50%">3</span><span style="left:75%">5<span class="lx-grade-u"> of 7</span></span></div></div>`;
   }
+  // Orientation gauge, in the same style as the Activity tile's: four equal bands (None, Low, Medium, High) with
+  // their names above, the band of the reading solid, the turns per hour where each starts below, \u25b2 at the reading.
+  const TURN_BANDS = [{ n: 'No turns', s: 'None', c: 'var(--color-fg-muted)', d: '0 turns an hour' }, { n: 'Low', c: 'var(--s7)', d: '1\u20132 turns an hour' },
+    { n: 'Medium', c: 'var(--s4)', d: '3\u20135 turns an hour' }, { n: 'High', c: 'var(--s1)', d: '6 or more turns an hour' }];
+  function turnGauge(n) {
+    if (n === null || n === undefined || !isFinite(n)) return '';
+    const band = n === 0 ? 0 : n <= 2 ? 1 : n <= 5 ? 2 : 3;
+    const x = n === 0 ? 0.5 : n <= 2 ? 1 + (n - 0.5) / 2 : n <= 5 ? 2 + (n - 2.5) / 3 : 3 + Math.min(n - 5.5, 3) / 4;   // position within its band
+    const legend = 'Orientation levels (orientation changes in the newest hour):\n' + TURN_BANDS.map(b => `${b.n}: ${b.d}`).join('\n');
+    return `<div class="lx-grade lx-grade-c lx-grade-act" title="${esc(legend)}" role="img" aria-label="${esc(`Orientation level ${TURN_BANDS[band].n}. ` + legend.replace(/\n/g, '; '))}">`
+      + `<span class="lx-grade-names">${TURN_BANDS.map((b, i) => `<span style="left:${i * 25 + 12.5}%"${i === band ? ' class="on"' : ''}>${b.s || b.n}</span>`).join('')}</span>`
+      + `<div class="lx-grade-bar">${TURN_BANDS.map((b, i) => `<i style="left:${i * 25}%;width:calc(25% - 1px);background:${b.c};opacity:${i === band ? 0.9 : 0.3}"></i>`).join('')}</div>`
+      + `<span class="lx-grade-ptr" style="left:${(x / 4 * 100).toFixed(1)}%"></span>`
+      + `<div class="lx-grade-lab"><span style="left:25%">1</span><span style="left:50%">3</span><span style="left:75%">6<span class="lx-grade-u"> turns/h</span></span></div></div>`;
+  }
   // Graded scale under a tile, in the style of the power card's level strip: segments to scale,
   // the band the reading is in drawn solid (others faded), the colour-change values below, ▲ at the reading.
   // bands: [{ to, c, name }] rising; a reading v is in the first band with v < to (or v <= to when incl).
@@ -919,7 +934,7 @@
     ].filter(Boolean);
     ka.push(kpi('Orientation', tn === null ? '\u2013' : `<span class="${orSt === 'warn' ? 'lx-warn' : ''}">${esc(turnLv(tn))}</span>`, '', ol.join('<br>'), orSt,
       'levels by orientation changes per hour: no turns 0, low 1\u20132, medium 3\u20135, high 6 and up. Face: turning = happy; no turns in the newest hour, or a head angle that did not change in the newest cycle = so-so',
-      tn === null ? '' : grade(tn, { lo: 0, hi: 8, bands: [{ to: 1, c: 'var(--color-fg-muted)' }, { to: 3, c: 'var(--s7)' }, { to: 6, c: 'var(--s4)' }, { to: 8, c: 'var(--s1)' }], fmt: v => String(v), unit: 'turns/h' }),
+      turnGauge(tn),
       accF ? accF.time : null));
     if (tstF) { const cs = clockState(), bad = Object.entries(tstF.d.tests).filter(([, v]) => !v).map(([n]) => n); if (cs && !cs.ok) bad.push('clock not synced'); const n = cs ? 7 : 6; k.push(kpi('Self-tests', bad.length ? `${n - bad.length} of ${n}` : `All ${n}`, '', bad.length ? `failed: ${esc(bad.join(', '))}` : cs ? `passed · clock synced${cs.first ? '' : ` since ${esc(sast(cs.since).slice(11))}`}` : 'passed', bad.length ? 'bad' : 'ok', 'sad if any self-test failed or the clock is not set (no GPS fix since start-up)', '', tstF.time)); }
     // Last reset: the newest start-up frame's reason, with counts of watchdog, downlink and Bluetooth resets.
