@@ -944,7 +944,10 @@
     const len = f => (f.d.fix === 'FIX' || f.d.fix === 'FIX_POOR') ? Math.max(3, f.d.ttf_s) : f.d.fix === 'NO_SKY' ? 45 : 120;
     const recent = P.slice(-8);
     const searchS = Math.round(d3.mean(recent, len));
-    const last3 = P.slice(-3), backedOff = h && (missPerHour(h) ? last3.length === 3 && last3.every(f => f.d.fix !== 'FIX' && f.d.fix !== 'FIX_POOR') : h.d.gps_misses >= 3);
+    // Per-hour miss counts (0.6+): backed off only if the last 3 searches missed and the newest health frame
+    // counts at most 1 miss in its hour (a tag still searching every cycle misses 2-4 an hour; from 0.8.14
+    // it never backs off before its first fix since start-up)
+    const last3 = P.slice(-3), backedOff = h && (missPerHour(h) ? last3.length === 3 && last3.every(f => f.d.fix !== 'FIX' && f.d.fix !== 'FIX_POOR') && h.d.gps_misses <= 1 : h.d.gps_misses >= 3);
     const fixes = recent.filter(f => f.d.fix === 'FIX' || f.d.fix === 'FIX_POOR').length;
     return { perHour: backedOff ? 1 : 4, searchS, ephS: fixes ? 17.5 : 0,
       text: `${backedOff ? 'backed off to 1 search an hour' : '4 searches an hour'}, about ${searchS} s each (${fixes} of the last ${recent.length} got a fix)` };
