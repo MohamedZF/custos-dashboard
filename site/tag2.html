@@ -870,8 +870,6 @@
     // Animal row: where the animal is (the newest fix). Tag row: how the GPS receiver is doing
     // (the newest search, accuracy and time to fix on the two scales, back-off, GPS life without sun).
     const rank = { '': 0, ok: 1, warn: 2, bad: 3 };
-    ka.push(kpi('Position', fix ? esc(ago(fix.time)) : 'No fix yet', '', fix ? `${geo(fix.d.position[0], fix.d.position[1])}` : 'no position in the frames held',
-      fixAgeH === null || fixAgeH > 12 ? 'bad' : fixAgeH > 2 ? 'warn' : 'ok', 'age of the newest fix: happy within 2 h, sad after 12 h', '', fix ? fix.time : null));
     const SKY_ST = { FIX: 'ok', FIX_POOR: 'ok', NO_FIX: 'warn', NO_SKY: 'bad' };
     let gpsSt = searchOld ? '' : SKY_ST[ps.d.fix];
     if (backedOff && rank.warn > rank[gpsSt]) gpsSt = 'warn';
@@ -879,8 +877,14 @@
     // No GPS fix: the newest run of searches without a fix stays red until acknowledged
     const gpsMiss = runStart(all.filter(f => f.d && (f.type === 'position' || (f.type === 'start-up' && f.d.fix))), f => !isFix(f));
     const gpsL = latch('gps', gpsMiss ? gpsMiss.time : null, `No GPS fix (${gpsMiss ? FIXSHORT[gpsMiss.d.fix] || gpsMiss.d.fix : ''}) since`);
-    ka.push(kpi('GPS', !ps ? '–' : searchOld ? 'Off' : esc(FIXSHORT[ps.d.fix]), '', gpsSub, gpsL ? 'bad' : gpsSt,
-      'worst of: the newest search (fix = happy, no fix = so-so, no sky = sad) and backed off (so-so); red until a search without a fix is acknowledged', gpsL ? gpsL.html : '', ps ? ps.time : null));
+    // Position and GPS in one tile: the newest fix (age and place) and what the newest search got
+    const posSt = fixAgeH === null || fixAgeH > 12 ? 'bad' : fixAgeH > 2 ? 'warn' : 'ok';
+    const pgSt = gpsL ? 'bad' : [posSt, gpsSt].reduce((a, b) => rank[b] > rank[a] ? b : a, '');
+    const gpsWord = !ps ? '\u2013' : searchOld ? 'Off' : FIXSHORT[ps.d.fix];
+    ka.push(kpi('Position', fix ? esc(ago(fix.time)) : 'No fix yet', '',
+      `${fix ? geo(fix.d.position[0], fix.d.position[1]) : 'no position in the frames held'}<br>GPS: <b class="${SKY_ST[ps && !searchOld ? ps.d.fix : ''] === 'bad' ? 'lx-bad' : SKY_ST[ps && !searchOld ? ps.d.fix : ''] === 'warn' ? 'lx-warn' : ''}">${esc(gpsWord)}</b> \u00b7 ${gpsSub}`,
+      pgSt, 'worst of: the age of the newest fix (happy within 2 h, sad after 12 h), the newest search (fix = happy, no fix = so-so, no sky = sad) and backed off (so-so); red until a search without a fix is acknowledged',
+      gpsL ? gpsL.html : '', Math.max(fix ? fix.time : 0, ps ? ps.time : 0) || null));
     // Fix quality: accuracy and time to fix of the newest fix
     const accV = fix && fix.type === 'position' && typeof accM(fix) === 'number' ? accM(fix) : null;
     const qSt = !fix ? '' : [accV === null ? '' : accV < 10 ? 'ok' : accV < 25 ? 'warn' : 'bad', fix.d.ttf_s < 15 ? 'ok' : fix.d.ttf_s < 45 ? 'warn' : 'bad'].reduce((a, b) => rank[b] > rank[a] ? b : a, '');
