@@ -26,6 +26,8 @@
 #dash-root .lx-kpi .lx-big { font-family: var(--font-anthropic-serif); font-size: 1.6rem; font-variant-numeric: tabular-nums; line-height: 1.15; overflow-wrap: anywhere; }
 #dash-root .lx-kpi .lx-unit { font-size: var(--cds-font-size-body); color: var(--color-fg-muted); margin-left: 2px; }
 #dash-root .lx-kpi .lx-sub { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); font-variant-numeric: tabular-nums; line-height: 1.4; }
+#dash-root .lx-trend { font-size: .7em; margin-right: 6px; vertical-align: .15em; }
+#dash-root .lx-trend.up { color: var(--color-ok); } #dash-root .lx-trend.down { color: var(--color-warn); } #dash-root .lx-trend.flat { color: var(--color-fg-muted); }
 #dash-root .lx-ack { margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: var(--cds-font-size-caption); color: var(--color-bad); }
 #dash-root .lx-ack-btn { font: inherit; font-weight: 600; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--color-bad); background: transparent; color: var(--color-bad); cursor: pointer; }
 #dash-root .lx-ack-btn:hover { background: color-mix(in srgb, var(--color-bad) 15%, transparent); }
@@ -863,7 +865,12 @@
     }
     const noSun = gpsLeft ? `<br><span title="how long GPS tracking lasts on the stored charge without sun">GPS left, no sun: <b class="${gpsLeft.st === 'bad' ? 'lx-bad' : gpsLeft.st === 'warn' ? 'lx-warn' : ''}">${esc(gpsLeft.txt)}</b></span> · <a href="#power-card" style="color:inherit">details</a>` : '';
     const supLv = h ? h.d.level : null, supSt = supLv === null ? '' : supLv === 0 ? 'ok' : supLv === 1 ? 'warn' : 'bad';
-    if (h) k.push(kpi('Supply', esc(vfmt(h.d.supply_mv)), 'V', `lowest this hour ${esc(vfmt(h.d.supply_min_mv))} V · level ${esc(h.d.level)} (${esc(LEVELS[h.d.level] || '?')})${noSun}`, supSt, 'happy at the full level, so-so at no_sd, sad at reduced or lower', supplyGauge(h.d.supply_mv, h.d.supply_min_mv), h.time));
+    // Trend since the health frame before: \u25b2 rising, \u25bc falling, \u25b6 steady (within 10 mV, one reading step)
+    const hPrev = h ? [...all].reverse().filter(f => f.type === 'health' && f.d && f.d.supply_mv !== undefined)[1] : null;
+    const dMv = h && hPrev ? h.d.supply_mv - hPrev.d.supply_mv : null;
+    const trend = dMv === null ? '' : `<span class="lx-trend ${dMv > 10 ? 'up' : dMv < -10 ? 'down' : 'flat'}" title="${esc(`${dMv > 10 ? 'Rising' : dMv < -10 ? 'Falling' : 'Steady'}: ${dMv > 0 ? '+' : ''}${dMv} mV since the health frame at ${sast(hPrev.time).slice(11)}`)}">${dMv > 10 ? '\u25b2' : dMv < -10 ? '\u25bc' : '\u25b6'}</span>`;
+    const trendTxt = dMv === null ? '' : `${dMv > 10 ? 'rising' : dMv < -10 ? 'falling' : 'steady'} ${dMv > 0 ? '+' : ''}${esc(dMv)} mV since ${esc(sast(hPrev.time).slice(11))}<br>`;
+    if (h) k.push(kpi('Supply', trend + esc(vfmt(h.d.supply_mv)), 'V', `${trendTxt}lowest this hour ${esc(vfmt(h.d.supply_min_mv))} V · level ${esc(h.d.level)} (${esc(LEVELS[h.d.level] || '?')})${noSun}`, supSt, 'happy at the full level, so-so at no_sd, sad at reduced or lower', supplyGauge(h.d.supply_mv, h.d.supply_min_mv), h.time));
     else if (p) k.push(kpi('Supply', esc(vfmt(p.d.battery_mv)), 'V', `about, from a ${esc(TYPE[p.type].toLowerCase())} frame (100 mV steps)${noSun}`, p.d.battery_mv >= 3400 ? 'ok' : p.d.battery_mv >= 3000 ? 'warn' : 'bad', 'from the default level thresholds', supplyGauge(p.d.battery_mv, null), p.time));
     else k.push(kpi('Supply', '–', '', 'No health frame yet'));
     if (repTile) k.push(repTile);
