@@ -344,7 +344,7 @@
 
   <h2 class="lx-sec" id="sec-gps">GPS</h2>
   <div class="lx-grid">
-    <div class="lx-card"><h3>GPS results</h3><p class="lx-note">What each position frame's search found. Indoors the tag hears no satellites and backs off to one search an hour. From firmware 0.8.12 the accuracy is the GPS's own estimate for the fix taken (±m, the class it falls in: 2, 3, 5, 8, 12, 20 or 50 m); the tag picks its fix by it (firmware 0.8.8 on), and a "poor fix" is one less accurate than the first step of the tag's accuracy curve (15 m with the quick settings). TTF is how long the GPS was on, settling included. Older frames show HDOP, which only rates the satellites' spread in the sky.</p>
+    <div class="lx-card"><h3>GPS results</h3><p class="lx-note">What each position frame's search found. Indoors the tag hears no satellites and backs off to one search an hour. From firmware 0.8.12 the accuracy is the GPS's own estimate for the fix taken (±m, the class it falls in: 2, 3, 5, 8, 12, 20 or 50 m); the tag picks its fix by it (firmware 0.8.8 on), and from firmware 0.8.17 a fix is a <b>good fix</b> up to 15 m, a <b>fix</b> up to 30 m and a <b>poor fix</b> beyond (the tag's <code>[gps] poor_m</code> setting), with accuracy classes of 2, 5, 10, 15, 20, 30 and 50 m; before 0.8.17 a "poor fix" was one less accurate than the first step of the tag's accuracy curve (15 m with the quick settings). TTF is how long the GPS was on, settling included. Older frames show HDOP, which only rates the satellites' spread in the sky.</p>
       <dl class="lx-facts" id="gps-facts"></dl>
       <div class="lx-tbl-wrap" style="max-height:14rem"><table class="lx-tbl" id="fixes"></table></div></div>
   </div>
@@ -420,7 +420,14 @@
   const missPerHour = f => { const su = [...all].reverse().find(s => s.type === 'start-up' && s.d && s.time <= f.time); return !!su && su.d.firmware >= 6; };
   const actOld = f => CustosFrames.actScaleFor(TAG, f.time) === 1;
   // GPS quality of a position frame: from 0.8.12 the fix's accuracy ("±5 m"), before it the HDOP
-  const accM = f => (f.type === 'position' && f.d && CustosFrames.gpsAccFor(TAG, f.time)) ? CustosFrames.ACC_M[f.d.hdop] : undefined;
+  // The accuracy classes changed in firmware 0.8.17 (custos-frames.js ACC_M2): the firmware is the newest
+  // start-up frame's at or before the frame
+  const verNum = v => { const p = String(v || '').split('.').map(Number); return p.length === 3 && p.every(n => !isNaN(n)) ? p[0] * 1e6 + p[1] * 1e3 + p[2] : 0; };
+  const fwAt = t => { for (let i = all.length - 1; i >= 0; i--) { const s = all[i]; if (s.type === 'start-up' && s.d && s.time <= t + 60) return verNum(s.d.version); } return 0; };
+  const accTable = t => fwAt(t) >= verNum('0.8.17') ? CustosFrames.ACC_M2 : CustosFrames.ACC_M;
+  const accM = f => (f.type === 'position' && f.d && CustosFrames.gpsAccFor(TAG, f.time)) ? accTable(f.time)[f.d.hdop] : undefined;
+  // The fix levels (agreed 2026-12-03): good fix up to 15 m, fix up to 30 m, poor fix beyond (the tag's FIX_POOR)
+  const fixWord = (f, short) => { const d = f.d; if (d.fix === 'FIX') { const m = accM(f); return typeof m === 'number' && m <= 15 ? 'Good fix' : 'Fix'; } return (short ? { FIX_POOR: 'Poor fix', NO_FIX: 'No fix', NO_SKY: 'No sky' } : FIXTXT)[d.fix] || d.fix; };
   const gpsQ = f => { if (f.type !== 'position') return '–'; const m = accM(f); return m === undefined ? `HDOP ${f.d.hdop}` : m === null ? 'accuracy not known' : `±${m} m`; };
   const missN = f => f.d.gps_misses === 15 ? '15+' : String(f.d.gps_misses);
   const missTxt = f => `${missN(f)} missed ${missPerHour(f) ? 'in the last hour' : 'in a row'}`;
@@ -883,17 +890,17 @@
     const gpsAcked = gpsMiss && !gpsL && ps && !isFix(ps);
     const pgSt = gpsL ? 'bad' : gpsAcked ? 'ok' : [posSt, gpsSt].reduce((a, b) => rank[b] > rank[a] ? b : a, '');
     const skyCls = gpsAcked ? '' : SKY_ST[ps && !searchOld ? ps.d.fix : ''] === 'bad' ? 'lx-bad' : SKY_ST[ps && !searchOld ? ps.d.fix : ''] === 'warn' ? 'lx-warn' : '';
-    const gpsWord = !ps ? '\u2013' : searchOld ? 'Off' : FIXSHORT[ps.d.fix];
+    const gpsWord = !ps ? '\u2013' : searchOld ? 'Off' : fixWord(ps, true);
     ka.push(kpi('Position', fix ? esc(ago(fix.time)) : 'No fix yet', '',
       `${fix ? geo(fix.d.position[0], fix.d.position[1]) : 'no position in the frames held'}<br>GPS: <b class="${skyCls}">${esc(gpsWord)}</b> \u00b7 ${gpsSub}`,
       pgSt, 'worst of: the age of the newest fix (happy within 2 h, sad after 12 h), the newest search (fix = happy, no fix = so-so, no sky = sad) and backed off (so-so); red until a search without a fix is acknowledged',
       gpsL ? gpsL.html : '', Math.max(fix ? fix.time : 0, ps ? ps.time : 0) || null));
     // Fix quality: accuracy and time to fix of the newest fix
     const accV = fix && fix.type === 'position' && typeof accM(fix) === 'number' ? accM(fix) : null;
-    const qSt = !fix ? '' : [accV === null ? '' : accV < 10 ? 'ok' : accV < 25 ? 'warn' : 'bad', fix.d.ttf_s < 15 ? 'ok' : fix.d.ttf_s < 45 ? 'warn' : 'bad'].reduce((a, b) => rank[b] > rank[a] ? b : a, '');
+    const qSt = !fix ? '' : [accV === null ? '' : accV <= 15 ? 'ok' : accV <= 30 ? 'warn' : 'bad', fix.d.ttf_s < 15 ? 'ok' : fix.d.ttf_s < 45 ? 'warn' : 'bad'].reduce((a, b) => rank[b] > rank[a] ? b : a, '');
     ka.push(kpi('Fix quality', fix ? (accV !== null ? esc('±' + accV) : '–') : '–', fix && accV !== null ? 'm' : '',
       !fix ? 'no fix yet' : accV === null ? (fix.type === 'position' ? 'accuracy not known' : 'no accuracy in start-up frames') : 'newest fix',
-      qSt, 'worst of: accuracy (good under 10 m, so-so to 25 m, poor beyond) and time to fix (quick under 15 s, slower to 45 s, slow beyond)',
+      qSt, 'worst of: accuracy (good fix to 15 m, fix to 30 m, poor fix beyond) and time to fix (quick under 15 s, slower to 45 s, slow beyond)',
       fix ? (accV !== null ? accGauge(accV) : '') + ttfGauge(fix.d.ttf_s, ttf24) : '', fix ? fix.time : null));
     // Activity: the newest activity value as a level, plus the tag's still check (no movement for a while).
     const mFrame = lastOf('mortality');
@@ -1393,7 +1400,7 @@
   function summary(f) {
     const d = f.d; if (!d) return 'Not a 12-byte Custos frame';
     if (f.recovered) return `Recovered (received ${sast(f.receivedAt).slice(5)}${f.timeKnown ? '' : ', first sent time not known'}) · ` + summary({ ...f, recovered: false });
-    if (d.type === 'position') return `${FIXTXT[d.fix]}${d.position ? ` · ${d.position[0].toFixed(5)}, ${d.position[1].toFixed(5)}` : ' · no position yet'}${d.fix === 'FIX' || d.fix === 'FIX_POOR' ? ` · ${gpsQ(f)}, ${d.ttf_s} s` : ''}${d.battery_mv !== undefined ? ` · supply ≈${vfmt(d.battery_mv)} V` : ''} · movement ${actTxt(d.act_median, f)}, max ${actOld(f) ? d.act_max : ACT_SHORT[actBand(d.act_max)]} · ${moveTxt(d.mortality)}`;
+    if (d.type === 'position') return `${fixWord(f)}${d.position ? ` · ${d.position[0].toFixed(5)}, ${d.position[1].toFixed(5)}` : ' · no position yet'}${d.fix === 'FIX' || d.fix === 'FIX_POOR' ? ` · ${gpsQ(f)}, ${d.ttf_s} s` : ''}${d.battery_mv !== undefined ? ` · supply ≈${vfmt(d.battery_mv)} V` : ''} · movement ${actTxt(d.act_median, f)}, max ${actOld(f) ? d.act_max : ACT_SHORT[actBand(d.act_max)]} · ${moveTxt(d.mortality)}`;
     if (d.type === 'acc') return `movement ${d.act_median.map(a => a === null ? '–' : actOld(f) ? a : ACT_SHORT[actBand(a)]).join(', ')}${actOld(f) ? ' (old scale)' : ''} · head angle ${d.pitch_min_deg.map((a, i) => a === null ? '–' : `${a}…${d.pitch_max_deg[i]}°`).join(' ')} · ${d.turns}${d.layout === 2 && d.turns === 6 ? '+' : ''} turns`;
     if (d.type === 'mortality') return `NO MOVEMENT for ${d.still_min} min (${sastText(d.confirmed || '')}) · the check saw at most ${d.check_max_mg}${d.check_max_mg === 63 ? '+' : ''} mg · last position ${d.position ? `${d.position[0].toFixed(5)}, ${d.position[1].toFixed(5)}` : 'not known'} · ${d.temp_c} °C · supply ≈${vfmt(d.battery_mv)} V`;
     if (d.type === 'test') {
@@ -1946,7 +1953,7 @@
           if (!CSV_ORDER.includes(k)) extra.add(k);
         }
         if (d.type === 'position' && CustosFrames.gpsAccFor(TAG, sentT)) {   // 0.8.12: accuracy, not HDOP
-          const m = CustosFrames.ACC_M[d.hdop];
+          const m = accTable(sentT)[d.hdop];
           r.accuracy_m = m === null ? 'not known' : `up to ${m}`;
           r.hdop = '';
         }

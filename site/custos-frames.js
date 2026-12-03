@@ -30,6 +30,10 @@
   // instead (the module's own estimate, hAcc, which picks the fix from 0.8.8): up to 2, 3, 5, 8, 12, 20,
   // 50 m; 7 = not known. Accuracy from this time (Unix seconds, when first sent); tags not listed send it.
   const ACC_M = [2, 3, 5, 8, 12, 20, 50, null];
+  // From firmware 0.8.17 the classes are up to 2, 5, 10, 15, 20, 30 and 50 m, so the fix levels can be
+  // told apart: good up to 15 m, fix up to 30 m, poor beyond (the tag's FIX_POOR). The page picks the
+  // table by the firmware in the start-up frame before each position frame
+  const ACC_M2 = [2, 5, 10, 15, 20, 30, 50, null];
   const ACC_FROM = {
     '3B4D873': 1796125966,   // V12.1, 2026-12-01 11:52:46 UTC, flashed with 0.8.12
     '3B4B171': 1796131849,   // V12.2, 2026-12-01 13:30:49 UTC, updated to 0.8.13 over Bluetooth
@@ -234,5 +238,5 @@
     for (let i = 0; i < h.length; i += 2) out.push(parseInt(h.slice(i, i + 2), 16));
     return out;
   }
-  return { decode, decode1, decode2, layoutFor, actScaleFor, gpsAccFor, ACC_M, hexToBytes, FIX, TESTS };
+  return { decode, decode1, decode2, layoutFor, actScaleFor, gpsAccFor, ACC_M, ACC_M2, hexToBytes, FIX, TESTS };
 });
