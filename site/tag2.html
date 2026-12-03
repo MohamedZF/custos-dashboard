@@ -220,7 +220,7 @@
         <p class="lx-note lx-utc"><b>UTC:</b> frame-schedule commands queued before 30 Nov 2026 give their hours in UTC (the tag's clock): add 2 hours for South African time.</p>
       </section>
       <section class="lx-dl-block"><h3>New command</h3>
-        <div class="lx-range lx-dl-kinds" role="group" aria-label="Command"><button type="button" data-kind="setting" aria-pressed="true">Change a setting</button><button type="button" data-kind="schedule" aria-pressed="false">Frame schedule</button><button type="button" data-kind="resend" aria-pressed="false">Resend frames</button></div>
+        <div class="lx-range lx-dl-kinds" role="group" aria-label="Command"><button type="button" data-kind="setting" aria-pressed="true">Change a setting</button><button type="button" data-kind="schedule" aria-pressed="false">Frame schedule</button><button type="button" data-kind="resend" aria-pressed="false">Resend frames</button><button type="button" data-kind="restart" aria-pressed="false">Restart the tag</button></div>
         <form class="lx-dl-form" id="dl-form" autocomplete="off">
           <label data-k="setting">Group<select id="dl-group"></select></label>
           <label data-k="setting">Setting<select id="dl-setting"></select></label>
@@ -232,6 +232,7 @@
           <label data-k="schedule">:00<select class="dl-q"></select></label><label data-k="schedule">:15<select class="dl-q"></select></label><label data-k="schedule">:30<select class="dl-q"></select></label><label data-k="schedule">:45<select class="dl-q"></select></label>
           <label data-k="resend">First Sigfox sequence number<input id="dl-rs-first" size="6" inputmode="numeric"></label>
           <label data-k="resend">How many (1–37)<input id="dl-rs-n" size="4" inputmode="numeric" value="1"></label>
+          <p data-k="restart" class="lx-note">The whole tag restarts at the end of the 15-minute cycle it gets this in: its GPS and Sigfox module are reset too, and it starts up as after a reset by hand (self-tests, a GPS search, a start-up frame, which gives the reason as "by hand or downlink"). Its settings, logs and the data waiting for the SD card are kept. Needs tag firmware 0.8.14 or later; older tags refuse it (error 44).</p>
           <label>Sequence<input id="dl-seq" size="5" inputmode="numeric" value="1"></label>
         </form>
         <div class="lx-dl-hex" id="dl-hex">–</div><div class="lx-dl-why" id="dl-why"></div>
@@ -721,7 +722,7 @@
   let ackSeqs = new Set();
   // Downlink requests (D-slot health frames) from the downlink server, by Sigfox sequence number
   let dlReqs = new Map(), dlReqsKey = '', lostKey = '';
-  const DL_CMD_NAMES = { setting: 'setting', recovery: 'recovery', resend: 'resend', schedule: 'schedule' };
+  const DL_CMD_NAMES = { setting: 'setting', recovery: 'recovery', resend: 'resend', schedule: 'schedule', restart: 'restart' };
   function dreqOf(f) {
     if (f.type !== 'health' || f.seq === null || f.seq === undefined) return null;
     const q = dlReqs.get(Number(f.seq));
@@ -1423,13 +1424,13 @@
   // ---------- downlinks (the downlink server, cloud/downlink-worker in TAG-CODE) ----------
   // The encoder is the app's (lib/downlink.dart): keep the ids and byte layout in step with it and the firmware.
   const DL_URL = 'https://custos-downlink.custos-downlink.workers.dev';
-  const DL_SET = [[1,'gps','search_max_s','Longest search','n','s'],[2,'gps','first_search_s','First search after start-up','n','s'],[3,'gps','no_sky_s','Give up with no sky after','n','s'],[4,'gps','min_sats','Satellites needed','n',''],[5,'gps','backoff_misses','Misses before backing off (0 = off)','n',''],[6,'gps','backoff_max_min','Longest back-off','n','min'],[7,'gps','eph_refresh_h','Ephemeris refresh (0 = off)','n','h'],[8,'gps','eph_on_s','Stay on for the ephemeris','n','s'],[9,'acc','every_s','A reading every','n','s'],[10,'acc','hz','Rate','hz','Hz'],[11,'acc','burst_s','Reading length','n','s'],[12,'sd','time_utc','Time of day (SAST)','time',''],[13,'sd','max_min','Longest write per cycle','n','min'],[14,'sd','retries','Retries','n',''],[15,'bluetooth','window_s','Window length','n','s'],[16,'bluetooth','first_s','After start-up','n','s'],[17,'bluetooth','idle_min','Disconnect when idle for','n','min'],[18,'bluetooth','drop_wait_min','Advertise after a dropped link','n','min'],[19,'mortality','suspect_min','No movement after','n','min'],[20,'mortality','confirm_min','No movement, long, after','n','min'],[21,'mortality','still_mg','Still within','n','mg'],[22,'mortality','still_deg','Turned less than','n','°'],[23,'general','resume_mv','Resume margin','n','mV'],[24,'general','leds','LEDs','onoff',''],[32,null,'min_mv','From (lower limit)','n','mV'],[33,null,'gps','GPS','onoff',''],[34,null,'acc','Accelerometer','onoff',''],[35,null,'sd','SD write','onoff',''],[36,null,'sigfox','Sigfox frames','sigfox',''],[37,null,'ble','Bluetooth','ble','']]
+  const DL_SET = [[1,'gps','search_max_s','Longest search','n','s'],[2,'gps','first_search_s','First search after start-up','n','s'],[3,'gps','no_sky_s','Give up with no sky after','n','s'],[4,'gps','min_sats','Satellites needed','n',''],[5,'gps','backoff_misses','Misses before backing off (0 = off)','n',''],[6,'gps','backoff_max_min','Longest back-off','n','min'],[7,'gps','eph_refresh_h','Ephemeris refresh (0 = off)','n','h'],[8,'gps','eph_on_s','Stay on for the ephemeris','n','s'],[9,'acc','every_s','A reading every','n','s'],[10,'acc','hz','Rate','hz','Hz'],[11,'acc','burst_s','Reading length','n','s'],[12,'sd','time_utc','Time of day (SAST)','time',''],[13,'sd','max_min','Longest write per cycle','n','min'],[14,'sd','retries','Retries','n',''],[15,'bluetooth','window_s','Window length','n','s'],[16,'bluetooth','first_s','After start-up','n','s'],[17,'bluetooth','idle_min','Disconnect when idle for','n','min'],[18,'bluetooth','drop_wait_min','Advertise after a dropped link','n','min'],[19,'mortality','suspect_min','No movement after','n','min'],[20,'mortality','confirm_min','No movement, long, after','n','min'],[21,'mortality','still_mg','Still within','n','mg'],[22,'mortality','still_deg','Turned less than','n','°'],[23,'general','resume_mv','Resume margin','n','mV'],[24,'general','leds','LEDs','onoff',''],[25,'sd','second_utc','Second try if the daily write did not happen (SAST, tag 0.8.14+)','time',''],[32,null,'min_mv','From (lower limit)','n','mV'],[33,null,'gps','GPS','onoff',''],[34,null,'acc','Accelerometer','onoff',''],[35,null,'sd','SD write','onoff',''],[36,null,'sigfox','Sigfox frames','sigfox',''],[37,null,'ble','Bluetooth','ble','']]
     .map(([id, sec, key, label, kind, unit]) => ({ id, sec, key, label, kind, unit }));
   const DL_GROUPS = [['gps', 'GPS'], ['acc', 'Accelerometer'], ['sd', 'SD card'], ['bluetooth', 'Bluetooth'], ['mortality', 'Still check'], ['general', 'General'], [null, 'Power levels']];
   const DL_SIGFOX = ['all', 'acc_health', 'every_6h', 'off'], DL_BLE = ['every', 'hourly', 'every_6h', 'off'], DL_CODES = '-PAHD';
   const DL_LEVELS = ['full', 'no_sd', 'reduced', 'survival', 'hold'];
   const DL_FRAMES = { P: 'Position', A: 'Activity', H: 'Health', D: 'Downlink', '-': 'None' };
-  const DL_CMD = { nothing: 'Nothing', setting: 'Setting', schedule: 'Frame schedule', recovery: 'Recovery mode', resend: 'Resend frames' };
+  const DL_CMD = { nothing: 'Nothing', setting: 'Setting', schedule: 'Frame schedule', recovery: 'Recovery mode', resend: 'Resend frames', restart: 'Restart the tag' };
   const DL_STATE = { pending: 'waiting for the next D slot', sent: 'sent by the server, waiting for the delivery report', delivered: 'sent to the tag by the base station', failed: 'not sent by the network', replaced: 'replaced before it was sent', cancelled: 'cancelled' };
   const hex2 = b => b.map(x => x.toString(16).padStart(2, '0')).join('').toUpperCase();
   const dlSetting = () => DL_SET.find(x => x.id === +$('dl-setting').value) || DL_SET[0];
@@ -1478,6 +1479,7 @@
       for (let i = 0; i < +n - 1; i++) { const bit = 35 - i; if (bit >= 32) hi |= 1 << (bit - 32); else lo = (lo | (1 << bit)) >>> 0; }
       return [hex2([4, +a >> 4, ((+a & 15) << 4) | hi, lo >>> 24 & 255, lo >>> 16 & 255, lo >>> 8 & 255, lo & 255, seq]), null];
     }
+    if (dlKind === 'restart') return [hex2([5, 0, 0, 0, 0, 0, 0, seq]), null];   // 05: restart (firmware 0.8.14)
     const h = $('dl-hours').value.trim();
     if (!/^\d+$/.test(h) || +h > 720) return [null, 'Recovery is 0-720 hours (0 ends it).'];
     return [hex2([3, +h >> 8, +h & 255, 0, 0, 0, 0, seq]), null];
@@ -1670,7 +1672,8 @@
       const st = dlSetting();
       const note = dlKind === 'setting' ? `${st.sec === null ? `level ${$('dl-level').selectedOptions[0].text.replace(/^\d+\.\s*/, '')}` : `[${st.sec}]`} ${st.key} = ${$('dl-value').value.trim()}`
         : dlKind === 'schedule' ? `hours ${sastHour($('dl-first').value)}-${sastHour($('dl-last').value)} SAST: ${[...document.querySelectorAll('.dl-q')].map(q => q.value).join('')}`
-        : dlKind === 'resend' ? `resend ${$('dl-rs-n').value.trim()} frames from Sigfox ${$('dl-rs-first').value.trim()}` : `recovery ${$('dl-hours').value.trim()} h`;
+        : dlKind === 'resend' ? `resend ${$('dl-rs-n').value.trim()} frames from Sigfox ${$('dl-rs-first').value.trim()}`
+        : dlKind === 'restart' ? 'restart the tag' : `recovery ${$('dl-hours').value.trim()} h`;
       $('dl-queue').disabled = true; msg('Queuing…');
       try { const r = await dlFetch('queue', 'PUT', { hex, note }); msg(`Queued: sequence ${r.seq}, waiting for the next D slot.`, 'ok'); dlSeqTouched = false; }
       catch (e) { msg('Not queued: ' + e.message, 'bad'); }

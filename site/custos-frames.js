@@ -39,7 +39,7 @@
   const FIX = ["FIX", "FIX_POOR", "NO_FIX", "NO_SKY"];
   const TESTS = ["GPS", "SD", "acc", "flash", "LSM", "PMIC"];
   const START = ["first power-on", "power loss or brown-out", "watchdog", "firmware update",
-    "after a Bluetooth visit", "reset button", "other", "by hand"];
+    "after a Bluetooth visit", "reset button", "other", "by hand or downlink"];
   const SD = ["done", "partial", "failed", "no card"];
   const MORT = ["normal", "suspected", "confirmed", "moved again"];
   const STILL_MIN = [0, 15, 30, 60, 120, 180, 240, 360, 480, 600, 720, 960, 1200, 1440, 2160, 2880];
