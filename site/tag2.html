@@ -82,7 +82,7 @@
 #dash-root .lx-chip { display: inline-block; font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; border: 1px solid currentColor; border-radius: 4px; padding: 0 6px; white-space: nowrap; }
 #dash-root #slots tr.st-bad .slot-st { color: var(--color-bad); font-weight: 600; } #dash-root #slots tr.st-rec .slot-st { color: var(--color-warn); font-weight: 600; } #dash-root #slots tr.st-none td { color: var(--color-fg-muted); } #dash-root .lx-utc { border-left: 3px solid var(--color-warn); padding-left: 8px; } #dash-root #slots tr.st-unsched td { color: var(--color-fg-muted); font-style: italic; background: color-mix(in srgb, var(--color-fg-muted) 6%, transparent); } #dash-root .lx-muted { color: var(--color-fg-muted); }
 #dash-root #missing tr.st-ok .slot-st { color: var(--color-ok); font-weight: 600; } #dash-root #missing tr.st-rec .slot-st { color: var(--color-warn); font-weight: 600; } #dash-root #missing tr.st-bad .slot-st { color: var(--color-bad); font-weight: 600; }
-#dash-root .ty-position { color: var(--s4); } #dash-root .ty-acc { color: var(--s1); } #dash-root .ty-health { color: var(--s3); } #dash-root .ty-start-up { color: var(--s6); } #dash-root .ty-mortality { color: var(--s5); font-weight: 700; } #dash-root .ty-other { color: var(--color-fg-muted); }
+#dash-root .ty-position { color: var(--s4); } #dash-root .ty-acc { color: var(--s1); } #dash-root .ty-health { color: var(--s3); } #dash-root .ty-start-up { color: var(--s6); } #dash-root .ty-mortality { color: var(--s5); font-weight: 700; } #dash-root .ty-test { color: var(--s2); font-weight: 700; } #dash-root .ty-other { color: var(--color-fg-muted); }
 #dash-root .lx-tests { display: flex; flex-wrap: wrap; gap: 6px; }
 #dash-root .lx-test { font-size: var(--cds-font-size-caption); border-radius: 4px; padding: 2px 8px; border: 1px solid var(--color-border-line); }
 #dash-root .lx-test.ok { color: var(--color-ok); } #dash-root .lx-test.bad { color: var(--color-bad); border-color: var(--color-bad); }
@@ -385,7 +385,7 @@
   const REFRESH_MS = 60 * 1000;
   const RANGES = { '24h': 24, '7d': 7 * 24, '30d': 30 * 24 };
   const LEVELS = ['full', 'no_sd', 'reduced', 'survival', 'hold'];
-  const TYPE = { position: 'Position', acc: 'Activity', health: 'Health', 'start-up': 'Start-up', mortality: 'No movement' };
+  const TYPE = { position: 'Position', acc: 'Activity', health: 'Health', 'start-up': 'Start-up', mortality: 'No movement', test: 'Test' };
   // The tag's still check, in activity words (the tag cannot tell whether an animal has died).
   const MOVE = { normal: 'moving', suspected: 'no movement', confirmed: 'no movement, long', 'moved again': 'moving again' };
   const moveTxt = v => MOVE[v] || v || '–';
@@ -1298,6 +1298,13 @@
     if (d.type === 'position') return `${FIXTXT[d.fix]}${d.position ? ` · ${d.position[0].toFixed(5)}, ${d.position[1].toFixed(5)}` : ' · no position yet'}${d.fix === 'FIX' || d.fix === 'FIX_POOR' ? ` · ${gpsQ(f)}, ${d.ttf_s} s` : ''}${d.battery_mv !== undefined ? ` · supply ≈${vfmt(d.battery_mv)} V` : ''} · movement ${actTxt(d.act_median, f)}, max ${actOld(f) ? d.act_max : ACT_SHORT[actBand(d.act_max)]} · ${moveTxt(d.mortality)}`;
     if (d.type === 'acc') return `movement ${d.act_median.map(a => a === null ? '–' : actOld(f) ? a : ACT_SHORT[actBand(a)]).join(', ')}${actOld(f) ? ' (old scale)' : ''} · head angle ${d.pitch_min_deg.map((a, i) => a === null ? '–' : `${a}…${d.pitch_max_deg[i]}°`).join(' ')} · ${d.turns}${d.layout === 2 && d.turns === 6 ? '+' : ''} turns`;
     if (d.type === 'mortality') return `NO MOVEMENT for ${d.still_min} min (${sastText(d.confirmed || '')}) · the check saw at most ${d.check_max_mg}${d.check_max_mg === 63 ? '+' : ''} mg · last position ${d.position ? `${d.position[0].toFixed(5)}, ${d.position[1].toFixed(5)}` : 'not known'} · ${d.temp_c} °C · supply ≈${vfmt(d.battery_mv)} V`;
+    if (d.type === 'test') {
+      const R = d.results, NAMES = { restart: 'restart', gps: 'GPS', acc: 'accelerometer', supercap: 'supercap', temp: 'temperature', sd: 'SD card', lsm: 'LSM reprogram', charging: 'charging' };
+      const fails = Object.keys(R).filter(k => R[k] === 'fail'), runs = Object.keys(R).filter(k => R[k] !== 'not run');
+      return `TEST RUN: ${fails.length ? `${fails.length} FAILED (${fails.map(k => NAMES[k]).join(', ')})` : `all ${runs.length} passed`} · ` +
+        Object.keys(R).map(k => `${NAMES[k]} ${R[k]}`).join(', ') +
+        ` · GPS fix ${d.gps_ttf_s ? `${d.gps_ttf_s} s, ±${d.gps_accuracy_m} m, ${d.gps_sats} satellites` : 'none'} · charging ${vfmt(d.charge_start_mv)} → ${vfmt(d.charge_end_mv)} V · ${d.temp_c} °C · firmware ${d.version}`;
+    }
     if (d.type === 'health') return `supply ${vfmt(d.supply_mv)} V (low ${vfmt(d.supply_min_mv)}) · level ${d.level} · ${d.temp_c} °C · ${d.errors} event${d.errors === 1 ? '' : 's'}${d.errors ? ` (last ${d.last_error}: ${EV[d.last_error] || 'unknown'})` : ''} · GPS ${missTxt(f)} · ${moveTxt(d.mortality)}`;
     return `${d.reason} · ${FIXTXT[d.fix]}${d.position ? ` · ${d.position[0].toFixed(5)}, ${d.position[1].toFixed(5)}` : ''} · supply ≈${vfmt(d.battery_mv)} V · firmware ${d.version || d.firmware}, settings ${d.config}${d.boots !== undefined ? ` · start-up ${d.boots}` : ''}`;
   }
@@ -1320,7 +1327,7 @@
     for (const f of F) {
       if (f.recovered && !f.timeKnown) { unplaced.push(f); continue; }
       // A start-up frame is not in the schedule: its own row at its own time, between the slots
-      if (f.type === 'start-up' || f.type === 'mortality') { starts.push(f); continue; }
+      if (f.type === 'start-up' || f.type === 'mortality' || f.type === 'test') { starts.push(f); continue; }
       const e = endOf(f.time);
       if (!by.has(e)) by.set(e, []);
       by.get(e).push(f);
@@ -1337,10 +1344,10 @@
       const cyc = fs, su = [];
       let restarted = false;
       for (; si < starts.length && starts[si].time >= start; si++) {
-        const f = starts[si], mo = f.type === 'mortality';
-        if (!mo) restarted = true;
+        const f = starts[si], mo = f.type === 'mortality', tf = f.type === 'test';
+        if (!mo && !tf) restarted = true;
         if (slotFilter === 'gaps' && !mo) continue;
-        rows.push(`<tr class="st-unsched"><td style="white-space:nowrap">${esc(sast(f.time))}</td><td>${mo ? 'Spare slot' : 'Not scheduled'}</td><td><span class="lx-chip ty-${mo ? 'mortality' : 'start-up'}">${esc(TYPE[f.type] || 'Start-up')}</span> <span class="lx-muted">#${esc(f.seq)}</span></td><td class="slot-st">${mo ? 'No movement for a long time: sent in a spare slot, outside the schedule' : 'Start-up frame (sent after a restart, outside the slots)'}</td><td>${geoText(esc(summary(f)))}</td></tr>`);
+        rows.push(`<tr class="st-unsched"><td style="white-space:nowrap">${esc(sast(f.time))}</td><td>${mo ? 'Spare slot' : 'Not scheduled'}</td><td><span class="lx-chip ty-${mo ? 'mortality' : tf ? 'test' : 'start-up'}">${esc(TYPE[f.type] || 'Start-up')}</span> <span class="lx-muted">#${esc(f.seq)}</span></td><td class="slot-st">${mo ? 'No movement for a long time: sent in a spare slot, outside the schedule' : f.type === 'test' ? 'Test frame (from the app\'s Test button, outside the slots)' : 'Start-up frame (sent after a restart, outside the slots)'}</td><td>${geoText(esc(summary(f)))}</td></tr>`);
       }
       let st, cls;
       if (cyc.some(f => !f.recovered)) { st = 'On time'; cls = 'st-ok'; nOk++; }
@@ -1376,7 +1383,7 @@
     const endOf = t => Math.round((t + 20) / SLOT_S) * SLOT_S;
     const onTime = new Set(), recSlot = new Map();
     for (const f of F) {
-      if (f.type === 'start-up' || f.type === 'mortality') continue;
+      if (f.type === 'start-up' || f.type === 'mortality' || f.type === 'test') continue;
       if (!f.recovered) onTime.add(endOf(f.time));
       else if (f.timeKnown) recSlot.set(endOf(f.time), f);
     }

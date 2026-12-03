@@ -134,6 +134,19 @@
       f.firmware = minor; f.version = `${major}.${minor}.${patch}`;
       f.config = b.take(6);
       f.boots = b.take(10);
+    } else if (kind === 7 && ((bytes[0] << 8 | bytes[1]) >> 7 & 0x3f) === 0x3e) {
+      // firmware 0.8.17: the app's test run (111 then 111110; frames.c frame_test)
+      b.take(6);
+      f = { type: "test", sent: when2(b), results: {} };
+      const RES = ["not run", "pass", "fail", "?"];
+      for (const n of ["restart", "gps", "acc", "supercap", "temp", "sd", "lsm", "charging"]) f.results[n] = RES[b.take(2)];
+      f.gps_ttf_s = b.take(9);
+      f.gps_accuracy_m = b.take(7);
+      f.gps_sats = b.take(5);
+      f.charge_start_mv = mv8(b.take(8));
+      f.charge_end_mv = mv8(b.take(8));
+      f.temp_c = b.take(6);
+      f.version = `0.8.${b.take(6)}`;
     } else if (kind === 7) {
       // firmware 0.8.13: mortality confirmed, sent in a spare slot (two copies)
       f = { type: "mortality", confirmed: when2(b) };
