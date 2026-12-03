@@ -88,6 +88,22 @@ A frame usually shows on the site 2 to 4 minutes after the backend receives it.
 - A frame repeated by the backend is stored once (same time and sequence number).
 - Each frame adds a small commit to the `frames` branch, which also keeps the scheduled job from pausing after 60 days.
 
+### Acknowledging alarms (V12 page)
+
+Three top tiles stay red until someone presses **Acknowledge** on them: **Last reset** (any reset, e.g. a firmware update, watchdog, downlink or Bluetooth), **Activity** (the tag's still check: no movement for a while) and **GPS** (a search without a fix). One acknowledgement covers a whole episode (a run of GPS misses, a still period); a new reset, a new still period or a new run of misses turns the tile red again.
+
+Acknowledgements are shared through the downlink server, with the same Bearer key (`DASH_KEY`) and CORS settings as its other endpoints. The server needs two endpoints:
+
+```
+GET  /acks/<TAG>
+  -> 200 { "acks": { "reset": <unix s>, "act": <unix s>, "gps": <unix s> } }   (a missing key = never acknowledged)
+
+POST /acks/<TAG>   body: { "key": "reset" | "act" | "gps", "t": <unix s> }
+  -> keep max(stored, t) for that key, then answer like GET
+```
+
+`t` is the time of the event acknowledged (not of the click), so two people acknowledging at once cannot undo each other. Until the server has these endpoints, the page keeps acknowledgements in the viewer's browser and says "(this browser only)" on the tile.
+
 ## Battery
 
 Battery charts use the raw battery byte from each message payload (byte 10, 0–255), converted the same way Field Signal does: **2.5 V + raw × 1.1 / 255**, so raw 255 = 3.6 V and raw 0 = 2.5 V. This matched the export's 0.1 V battery column on every message checked (6,718 across four tags) and gives steps of about 0.004 V instead of 0.1 V.
