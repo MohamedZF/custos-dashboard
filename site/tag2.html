@@ -18,6 +18,11 @@
 #dash-root .lx-title-row h1 { margin: 0 !important; }
 #dash-root .lx-untested { display: inline-flex; line-height: 0; }
 #dash-root .lx-untested[hidden] { display: none; }
+#dash-root .lx-test-btn { font: inherit; font-size: var(--cds-font-size-body); padding: 6px 12px; border: 1px solid var(--color-border-line); border-radius: 8px; background: var(--color-panel); color: var(--color-fg); cursor: pointer; }
+#dash-root .lx-test-btn:hover { border-color: var(--color-fg-muted); }
+#dash-root .lx-test-btn:disabled { opacity: 0.6; cursor: progress; }
+#dash-root .lx-test-note { margin: 0 0 var(--cds-gap-xs); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+#dash-root .lx-test-note:empty { display: none; }
 #dash-root .lx-head h1 { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: 0 0 var(--cds-gap-xs); }
 #dash-root .lx-take { color: var(--color-fg-muted); font-size: var(--cds-font-size-body); margin: 0; max-width: 60rem; line-height: 1.5; }
 #dash-root .lx-meta { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); margin-top: var(--cds-gap-xs); }
@@ -205,7 +210,9 @@
   <header class="lx-head">
     <a class="lx-back" href="./">← All tags</a>
     <div class="lx-title-row"><h1 id="name">Custos tag</h1>
-      <span class="lx-untested" id="untested" role="status" aria-label="Untested: this tag has not passed the dashboard's functional tests yet" title="Untested: this tag has not passed the dashboard's functional tests yet"><svg width="170" height="36" viewBox="0 0 170 36" aria-hidden="true"><defs><clipPath id="ut-clip"><rect x="1" y="1" width="168" height="34" rx="3"/></clipPath><pattern id="ut-hz" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="10" fill="#111"/></pattern></defs><g clip-path="url(#ut-clip)"><rect width="170" height="36" fill="#ffd23f"/><polygon points="0,0 22,0 0,22" fill="url(#ut-hz)"/><polygon points="170,36 148,36 170,14" fill="url(#ut-hz)"/><polygon points="170,0 152,0 170,18" fill="url(#ut-hz)"/><polygon points="0,36 18,36 0,18" fill="url(#ut-hz)"/></g><rect x="1" y="1" width="168" height="34" rx="3" fill="none" stroke="#111" stroke-width="2"/><path d="M38 8 L48 27 L28 27 Z" fill="none" stroke="#111" stroke-width="2" stroke-linejoin="round"/><rect x="37" y="14" width="2" height="7" fill="#111"/><rect x="37" y="23" width="2" height="2" fill="#111"/><text x="54" y="23.5" font-family="system-ui, sans-serif" font-size="14" font-weight="800" letter-spacing="1.5" fill="#111">UNTESTED</text></svg></span></div>
+      <span class="lx-untested" id="untested" role="status" aria-label="Untested: this tag has not passed the dashboard's functional tests yet" title="Untested: this tag has not passed the dashboard's functional tests yet"><svg width="170" height="36" viewBox="0 0 170 36" aria-hidden="true"><defs><clipPath id="ut-clip"><rect x="1" y="1" width="168" height="34" rx="3"/></clipPath><pattern id="ut-hz" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="10" fill="#111"/></pattern></defs><g clip-path="url(#ut-clip)"><rect width="170" height="36" fill="#ffd23f"/><polygon points="0,0 22,0 0,22" fill="url(#ut-hz)"/><polygon points="170,36 148,36 170,14" fill="url(#ut-hz)"/><polygon points="170,0 152,0 170,18" fill="url(#ut-hz)"/><polygon points="0,36 18,36 0,18" fill="url(#ut-hz)"/></g><rect x="1" y="1" width="168" height="34" rx="3" fill="none" stroke="#111" stroke-width="2"/><path d="M38 8 L48 27 L28 27 Z" fill="none" stroke="#111" stroke-width="2" stroke-linejoin="round"/><rect x="37" y="14" width="2" height="7" fill="#111"/><rect x="37" y="23" width="2" height="2" fill="#111"/><text x="54" y="23.5" font-family="system-ui, sans-serif" font-size="14" font-weight="800" letter-spacing="1.5" fill="#111">UNTESTED</text></svg></span>
+      <button type="button" class="lx-test-btn" id="test-run">Run tests</button></div>
+    <p class="lx-test-note" id="test-note" aria-live="polite"></p>
     <p class="lx-take" id="take">Custos V12 tag. Every Sigfox frame reaches this page a few minutes after the backend receives it. Times are SAST.</p>
     <div class="lx-meta lx-meta-row"><span class="lx-status"><i></i><span id="updated">Loading…</span></span><span class="lx-clock" id="clock" aria-label="Time now, SAST"></span><button type="button" class="lx-link-btn" data-lock-now>Lock</button></div>
     <div class="lx-range-row">
@@ -1620,6 +1627,7 @@
     $('dl-status').innerHTML = h;
     const hist = dlQ ? dlQ.history : [];
     $('dl-history').innerHTML = hist.length ? '<thead><tr><th>Command</th><th class="lx-num">Seq</th><th>Change</th><th>Result</th><th>When</th></tr></thead><tbody>' + hist.map(x => `<tr><td>${esc(DL_CMD[x.cmd] || x.cmd)}</td><td class="lx-num">${esc(x.seq)}</td><td>${esc(x.note ? sastText(x.note) : String(x.hex || '').toUpperCase())}</td><td>${esc(x.status)}${x.ackInfo ? ` · ${esc(x.ackInfo)}` : ''}</td><td>${esc(dlTime(x.ackAt || x.sentAt || x.queuedAt))}</td></tr>`).join('') + '</tbody>' : '';
+    renderTestState();
     $('dl-cancel').hidden = !(dlQ && dlQ.entry && dlQ.entry.status === 'pending');
     $('dl-keystate').textContent = dlKey ? (dlQ ? '' : 'The downlink server did not accept this page\'s key: run scripts/downlink-key.mjs again.')
       : dlKeyState === 'missing' ? 'Queuing is not set up on this site yet (scripts/downlink-key.mjs).'
@@ -1787,11 +1795,56 @@
     $('info-levels').innerHTML = lv + '</tbody>';
   }
 
+  // ---------- functional test: UNTESTED / TESTED label ----------
+  // The tests to run on the tag's recent frames. Each is { name, run(all) } and run returns { ok, detail }.
+  // To be specified: while the list is empty the tag stays UNTESTED.
+  const TAG_TESTS = [];
+  // The result is kept in this browser only (localStorage), with the configuration it was tested on.
+  // Any of these resets it to UNTESTED: a new firmware version or settings number in a start-up frame,
+  // or a Setting downlink delivered after the test.
+  const TEST_KEY = () => 'custos-test-' + TAG;
+  const testCfg = () => {
+    const su = [...all].reverse().find(f => f.type === 'start-up' && f.d && f.d.version);
+    return su ? { fw: su.d.version, cfg: su.d.config, at: su.time } : null;
+  };
+  const loadTest = () => { try { return JSON.parse(localStorage.getItem(TEST_KEY()) || 'null'); } catch (e) { return null; } };
+  const saveTest = r => { try { localStorage.setItem(TEST_KEY(), JSON.stringify(r)); } catch (e) {} };
+  function testVerdict() {
+    const r = loadTest(), c = testCfg();
+    if (!r || !r.pass) return { ok: false, why: r && r.detail ? r.detail : 'Not tested yet in this browser.' };
+    if (c && c.fw !== r.fw) return { ok: false, why: `Firmware changed since the test (${r.fw} → ${c.fw}).` };
+    if (c && c.cfg !== r.cfg) return { ok: false, why: `Settings changed since the test (settings ${r.cfg} → ${c.cfg}).` };
+    const setDl = dlQ && (dlQ.history || []).find(x => x.cmd === 'setting' && x.status === 'delivered' && x.ackAt && x.ackAt > r.at);
+    if (setDl) return { ok: false, why: `A setting was changed by downlink after the test${setDl.note ? ` (${sastText(setDl.note)})` : ''}.` };
+    return { ok: true, why: `Tested ${sast(r.at)} SAST on firmware ${r.fw}, settings ${r.cfg} (kept in this browser).` };
+  }
+  const TESTED_SVG = '<svg width="150" height="36" viewBox="0 0 150 36" aria-hidden="true"><rect x="1" y="1" width="148" height="34" rx="3" fill="#2fa36b" stroke="#145c3a" stroke-width="2"/><circle cx="24" cy="18" r="9" fill="none" stroke="#fff" stroke-width="2"/><path d="M19.5 18.2 L22.8 21.4 L28.6 15" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><text x="42" y="23.5" font-family="system-ui, sans-serif" font-size="14" font-weight="800" letter-spacing="1.5" fill="#fff">TESTED</text></svg>';
+  let UNTESTED_SVG = null;
+  function renderTestState() {
+    const badge = $('untested'); if (!badge) return;
+    if (UNTESTED_SVG === null) UNTESTED_SVG = badge.innerHTML;
+    const v = testVerdict(), lab = v.ok ? 'Tested' : 'Untested';
+    badge.innerHTML = v.ok ? TESTED_SVG : UNTESTED_SVG;
+    badge.setAttribute('aria-label', `${lab}: ${v.why}`); badge.title = `${lab}: ${v.why}`;
+    $('test-note').textContent = v.why;
+  }
+  $('test-run').addEventListener('click', () => {
+    const btn = $('test-run'), c = testCfg();
+    btn.disabled = true;
+    const res = TAG_TESTS.map(t => { try { return { name: t.name, ...t.run(all) }; } catch (e) { return { name: t.name, ok: false, detail: 'error: ' + e.message }; } });
+    const pass = TAG_TESTS.length > 0 && res.every(r => r.ok);
+    const detail = !TAG_TESTS.length ? 'No tests defined yet, so the tag stays UNTESTED.'
+      : pass ? '' : 'Failed: ' + res.filter(r => !r.ok).map(r => `${r.name}${r.detail ? ` (${r.detail})` : ''}`).join('; ') + '.';
+    saveTest({ pass, at: Math.floor(Date.now() / 1000), fw: c ? c.fw : null, cfg: c ? c.cfg : null, results: res, detail });
+    renderTestState();
+    btn.disabled = false;
+  });
+
   function render() {
     const F = inRange();
     document.querySelectorAll('[data-range]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.range === range)));
     $('range-empty').hidden = F.length > 0;
-    renderKpis(F); renderPower(); renderHealth(F); renderActivity(F); renderBehaviour(F); renderGps(F); renderLink(F); renderSlots(F); renderMissing(F); renderLog(F); status(); if (dlQ || dlS) dlRender(); renderInfo();
+    renderKpis(F); renderPower(); renderHealth(F); renderActivity(F); renderBehaviour(F); renderGps(F); renderLink(F); renderSlots(F); renderMissing(F); renderLog(F); status(); renderTestState(); if (dlQ || dlS) dlRender(); renderInfo();
   }
   // ---------- download: every frame received, decoded, as CSV ----------
   // The months come from the archive (data/archive/<ID>/<YYYY-MM>.enc.json, encrypted like the rest
