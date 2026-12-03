@@ -860,6 +860,18 @@
       'levels: no movement under 5 mg, low 5–20 mg, medium 20–80 mg, high 80 mg and up. Face: moving = happy; no movement in the newest cycle or from the tag\'s still check = so-so; no movement for a long time = sad',
       act && !actOld(act.f) ? actGauge(act.v) : '', Math.max(act ? act.t : 0, mortNew ? rxTime(mFrame) : mortF ? mortF.time : 0) || null));
     if (tstF) { const cs = clockState(), bad = Object.entries(tstF.d.tests).filter(([, v]) => !v).map(([n]) => n); if (cs && !cs.ok) bad.push('clock not synced'); const n = cs ? 7 : 6; k.push(kpi('Self-tests', bad.length ? `${n - bad.length} of ${n}` : `All ${n}`, '', bad.length ? `failed: ${esc(bad.join(', '))}` : cs ? `passed · clock synced${cs.first ? '' : ` since ${esc(sast(cs.since).slice(11))}`}` : 'passed', bad.length ? 'bad' : 'ok', 'sad if any self-test failed or the clock is not set (no GPS fix since start-up)', '', tstF.time)); }
+    // Last reset: the newest start-up frame's reason, with counts of watchdog, downlink and Bluetooth resets.
+    // The face follows the watchdog (the firmware hung and was restarted).
+    const RESET_SHORT = { 'watchdog': 'Watchdog', 'by hand or downlink': 'Downlink', 'after a Bluetooth visit': 'Bluetooth', 'firmware update': 'Firmware update',
+      'power loss or brown-out': 'Power loss', 'reset button': 'Reset button', 'first power-on': 'First power-on', 'other': 'Other' };
+    const suAll = all.filter(f => f.type === 'start-up' && f.d), suLast = suAll.length ? suAll[suAll.length - 1] : null;
+    const wdAll = suAll.filter(f => f.d.reason === 'watchdog'), wdLast = wdAll.length ? wdAll[wdAll.length - 1] : null, wdAgeH = wdLast ? (Date.now() / 1000 - wdLast.time) / 3600 : null;
+    const suF = F.filter(f => f.type === 'start-up' && f.d), nOf = r => suF.filter(f => f.d.reason === r).length;
+    const RS = { '24h': '24 h', '7d': '7 days', '30d': '30 days' }[range] || 'period';
+    k.push(kpi('Last reset', suLast ? esc(RESET_SHORT[suLast.d.reason] || suLast.d.reason || '?') : 'None', '', suLast
+      ? `${esc(ago(suLast.time))}${suLast.d.reason === 'by hand or downlink' ? ' (downlink or by hand)' : ''} · firmware ${esc(suLast.d.version || '–')}<br>${esc(RS)}: watchdog ${esc(nOf('watchdog'))} · downlink ${esc(nOf('by hand or downlink'))} · Bluetooth ${esc(nOf('after a Bluetooth visit'))}${wdLast && suLast.d.reason !== 'watchdog' ? `<br>last watchdog ${esc(ago(wdLast.time))}` : ''}`
+      : 'no start-up frame in the frames held',
+      wdAgeH === null || wdAgeH >= 168 ? 'ok' : wdAgeH >= 24 ? 'warn' : 'bad', 'reason from the start-up frames; the face follows watchdog resets: sad after one in the last 24 h, so-so within 7 days, happy otherwise', '', suLast ? suLast.time : null));
     // Delivery over the selected time range; still to recover counts the last 3 days (all the tag keeps)
     const dpct = dl.sent ? dl.got / dl.sent : null;
     const RANGE_TXT = { '24h': 'the last 24 hours', '7d': 'the last 7 days', '30d': 'the last 30 days' }, RANGE_SHORT = { '24h': '24 h', '7d': '7 days', '30d': '30 days' };
