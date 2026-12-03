@@ -653,7 +653,7 @@
   const updTxt = t => `updated ${sast(t).slice(11)} · ${ago(t)}`;
   // Each top tile's title links to its section further down (the card holding that element).
   const GO = { 'Position': 'bmap', 'Activity': 'ch-act', 'Last frame': 'slots', 'Supply': 'ch-supply', 'Reporting left, no sun': 'pw-gauge',
-    'Temperature': 'ch-temp', 'GPS': 'fixes', 'Fix quality': 'fixes', 'Self-tests': 'tests', 'Delivery': 'link-facts', 'Signal': 'ch-rssi' };
+    'Temperature': 'ch-temp', 'Orientation': 'ch-turns-rose', 'GPS': 'fixes', 'Fix quality': 'fixes', 'Self-tests': 'tests', 'Delivery': 'link-facts', 'Signal': 'ch-rssi' };
   function kpi(label, big, unit, sub, st, why, extra, at) {
     const cls = st === 'bad' ? 'lx-bad' : st === 'warn' ? 'lx-warn' : '';
     const lab = GO[label] ? `<a href="#${GO[label]}" class="lx-go" data-go="${GO[label]}" title="Go to the ${esc(label.toLowerCase())} section">${esc(label)}<span aria-hidden="true"> ↓</span></a>` : esc(label);
@@ -906,6 +906,21 @@
     ka.push(kpi('Activity', lvl ? `<span class="${actL || actSt === 'bad' ? 'lx-bad' : actSt === 'warn' ? 'lx-warn' : ''}">${esc(lvl)}</span>` : '–', '', al.join('<br>'), actL ? 'bad' : actSt,
       'levels by activity score (0 to 7): no movement 0, low 1–2, medium 3–4, high 5–7. Face: moving = happy; no movement in the newest cycle or from the tag\'s still check = so-so; no movement for a long time = sad',
       (actL ? actL.html : '') + (act && !actOld(act.f) ? actGauge(act.v) : ''), Math.max(act ? act.t : 0, mortNew ? rxTime(mFrame) : mortF ? mortF.time : 0) || null));
+    // Orientation: orientation changes (turns) in the newest activity frame's hour, and the newest cycle's head angle.
+    // Levels by turns per hour: none 0, low 1–2, medium 3–5, high 6 and up. No turns = so-so, like no movement.
+    const accF = lastOf('acc'), tn = accF && accF.d.turns !== undefined ? accF.d.turns : null;
+    const turnLv = n => n === 0 ? 'No turns' : n <= 2 ? 'Low' : n <= 5 ? 'Medium' : 'High';
+    let pci = -1; if (accF && accF.d.pitch_max_deg) for (let i = accF.d.pitch_max_deg.length - 1; i >= 0; i--) if (accF.d.pitch_max_deg[i] !== null && accF.d.pitch_max_deg[i] !== undefined) { pci = i; break; }
+    const pmin = pci >= 0 ? accF.d.pitch_min_deg[pci] : null, pmax = pci >= 0 ? accF.d.pitch_max_deg[pci] : null, pflat = pmin !== null && pmin === pmax;
+    const orSt = tn === null ? '' : tn === 0 || pflat ? 'warn' : 'ok';
+    const ol = [
+      accF ? `${esc(tn ?? '\u2013')} orientation change${tn === 1 ? '' : 's'} \u00b7 hour to ${esc(sast(accF.time).slice(11))}` : 'no activity frame yet',
+      pmin !== null ? `head angle ${esc(pmin)}\u2026${esc(pmax)}\u00b0${pflat ? ' \u00b7 <b class="lx-warn">unchanged</b>' : ''}` : '',
+    ].filter(Boolean);
+    ka.push(kpi('Orientation', tn === null ? '\u2013' : `<span class="${orSt === 'warn' ? 'lx-warn' : ''}">${esc(turnLv(tn))}</span>`, '', ol.join('<br>'), orSt,
+      'levels by orientation changes per hour: no turns 0, low 1\u20132, medium 3\u20135, high 6 and up. Face: turning = happy; no turns in the newest hour, or a head angle that did not change in the newest cycle = so-so',
+      tn === null ? '' : grade(tn, { lo: 0, hi: 8, bands: [{ to: 1, c: 'var(--color-fg-muted)' }, { to: 3, c: 'var(--s7)' }, { to: 6, c: 'var(--s4)' }, { to: 8, c: 'var(--s1)' }], fmt: v => String(v), unit: 'turns/h' }),
+      accF ? accF.time : null));
     if (tstF) { const cs = clockState(), bad = Object.entries(tstF.d.tests).filter(([, v]) => !v).map(([n]) => n); if (cs && !cs.ok) bad.push('clock not synced'); const n = cs ? 7 : 6; k.push(kpi('Self-tests', bad.length ? `${n - bad.length} of ${n}` : `All ${n}`, '', bad.length ? `failed: ${esc(bad.join(', '))}` : cs ? `passed · clock synced${cs.first ? '' : ` since ${esc(sast(cs.since).slice(11))}`}` : 'passed', bad.length ? 'bad' : 'ok', 'sad if any self-test failed or the clock is not set (no GPS fix since start-up)', '', tstF.time)); }
     // Last reset: the newest start-up frame's reason, with counts of watchdog, downlink and Bluetooth resets.
     // The face follows the watchdog (the firmware hung and was restarted).
