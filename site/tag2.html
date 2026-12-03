@@ -26,6 +26,9 @@
 #dash-root .lx-kpi .lx-big { font-family: var(--font-anthropic-serif); font-size: 1.6rem; font-variant-numeric: tabular-nums; line-height: 1.15; overflow-wrap: anywhere; }
 #dash-root .lx-kpi .lx-unit { font-size: var(--cds-font-size-body); color: var(--color-fg-muted); margin-left: 2px; }
 #dash-root .lx-kpi .lx-sub { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); font-variant-numeric: tabular-nums; line-height: 1.4; }
+#dash-root .lx-ack { margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: var(--cds-font-size-caption); color: var(--color-bad); }
+#dash-root .lx-ack-btn { font: inherit; font-weight: 600; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--color-bad); background: transparent; color: var(--color-bad); cursor: pointer; }
+#dash-root .lx-ack-btn:hover { background: color-mix(in srgb, var(--color-bad) 15%, transparent); }
 #dash-root .lx-kpi { position: relative; --st: transparent; border-top: 3px solid var(--st); background: color-mix(in srgb, var(--st) 5%, var(--color-panel)); }
 #dash-root .lx-kpi.st-ok { --st: var(--color-ok); } #dash-root .lx-kpi.st-warn { --st: var(--color-warn); } #dash-root .lx-kpi.st-bad { --st: var(--color-bad); }
 #dash-root .lx-kpi .lx-label { padding-right: 24px; }
@@ -770,6 +773,44 @@
     }
     return { got: R.length, sent, gaps, recovered };
   }
+  // ---------- acknowledge: reset, no activity and no GPS fix stay red until acknowledged ----------
+  // For each alarm, the time of the newest event acknowledged; a newer event turns the tile red again.
+  // Shared with everyone through the downlink server (same key as downlinks):
+  //   GET  /acks/<TAG>                 -> { acks: { reset, act, gps } }   (event times, Unix seconds)
+  //   POST /acks/<TAG> { key, t }      -> { acks: {...} }                  (the server keeps the larger t)
+  // Until the server has these, acknowledgements fall back to this browser (localStorage) and the tile says so.
+  const ACK_KEY = () => 'custos-ack-' + TAG;
+  const localAcks = () => { try { return JSON.parse(localStorage.getItem(ACK_KEY()) || '{}') || {}; } catch (e) { return {}; } };
+  let acks = null, acksShared = false, acksBusy = false;
+  const ackGet = () => acks || localAcks();
+  async function acksLoad() {
+    if (acksBusy) return; acksBusy = true;
+    try { await dlOpenKey(); if (!dlKey) throw new Error('no key'); const j = await dlFetch('acks', 'GET'); acks = (j && j.acks) || {}; acksShared = true; }
+    catch (e) { acks = localAcks(); acksShared = false; }
+    acksBusy = false; render();
+  }
+  async function ackSet(key, t) {
+    if (acksShared) {
+      try { const j = await dlFetch('acks', 'POST', { key, t }); acks = (j && j.acks) || { ...acks, [key]: Math.max((acks || {})[key] || 0, t) }; return; }
+      catch (e) { acksShared = false; }
+    }
+    const a = localAcks(); a[key] = Math.max(a[key] || 0, t);
+    try { localStorage.setItem(ACK_KEY(), JSON.stringify(a)); } catch (e) {}
+    acks = a;
+  }
+  // An unacknowledged event: { html } with its line and button for the tile, or null once acknowledged.
+  function latch(key, evT, what) {
+    if (!evT || evT <= (ackGet()[key] || 0)) return null;
+    return { html: `<div class="lx-ack"><span>⚠ ${esc(what)} ${esc(sast(evT).slice(5))} SAST, not acknowledged${acksShared ? '' : ' <span title="the downlink server does not keep acknowledgements yet, so this one is kept in this browser only">(this browser only)</span>'}</span><button type="button" class="lx-ack-btn" data-ack="${esc(key)}" data-t="${esc(evT)}">Acknowledge</button></div>` };
+  }
+  // The first frame of the newest run of frames matching bad (an episode: e.g. searches without a fix in a row),
+  // so one acknowledgement covers the whole episode and only a new one turns the tile red again
+  const runStart = (frames, bad) => { let st = null; for (let i = frames.length - 1; i >= 0; i--) { if (bad(frames[i])) st = frames[i]; else if (st) break; } return st; };
+  $('kpis').addEventListener('click', e => {
+    const b = e.target.closest('[data-ack]'); if (!b || b.disabled) return;
+    b.disabled = true; b.textContent = 'Saving…';
+    ackSet(b.dataset.ack, +b.dataset.t).finally(render);
+  });
   function renderKpis(F) {
     const last = all.reduce((a, f) => (!a || rxTime(f) > rxTime(a) ? f : a), null);
     const lastOf = (...types) => [...all].reverse().find(f => f.d && types.includes(f.type));
@@ -819,8 +860,11 @@
     let gpsSt = searchOld ? '' : SKY_ST[ps.d.fix];
     if (backedOff && rank.warn > rank[gpsSt]) gpsSt = 'warn';
     const gpsSub = !ps ? 'no search yet' : searchOld ? `last search ${esc(sast(ps.time).slice(5))}` : `${ps.type === 'start-up' ? 'start-up search' : 'search'} at ${esc(sast(ps.time).slice(11))}${backedOff ? ' · <b class="lx-warn" title="after 3 misses the tag searches once an hour">backed off</b>' : ''}`;
-    ka.push(kpi('GPS', !ps ? '–' : searchOld ? 'Off' : esc(FIXSHORT[ps.d.fix]), '', gpsSub, gpsSt,
-      'worst of: the newest search (fix = happy, no fix = so-so, no sky = sad) and backed off (so-so)', '', ps ? ps.time : null));
+    // No GPS fix: the newest run of searches without a fix stays red until acknowledged
+    const gpsMiss = runStart(all.filter(f => f.d && (f.type === 'position' || (f.type === 'start-up' && f.d.fix))), f => !isFix(f));
+    const gpsL = latch('gps', gpsMiss ? gpsMiss.time : null, `No GPS fix (${gpsMiss ? FIXSHORT[gpsMiss.d.fix] || gpsMiss.d.fix : ''}) since`);
+    ka.push(kpi('GPS', !ps ? '–' : searchOld ? 'Off' : esc(FIXSHORT[ps.d.fix]), '', gpsSub, gpsL ? 'bad' : gpsSt,
+      'worst of: the newest search (fix = happy, no fix = so-so, no sky = sad) and backed off (so-so); red until a search without a fix is acknowledged', gpsL ? gpsL.html : '', ps ? ps.time : null));
     // Fix quality: accuracy and time to fix of the newest fix
     const accV = fix && fix.type === 'position' && typeof accM(fix) === 'number' ? accM(fix) : null;
     const qSt = !fix ? '' : [accV === null ? '' : accV < 10 ? 'ok' : accV < 25 ? 'warn' : 'bad', fix.d.ttf_s < 15 ? 'ok' : fix.d.ttf_s < 45 ? 'warn' : 'bad'].reduce((a, b) => rank[b] > rank[a] ? b : a, '');
@@ -856,9 +900,12 @@
         : still === 'moved again' && !noMove ? '<span class="lx-ok">moving again after a still period</span>'
         : lastS ? `last still period ${esc(sast(lastS.time).slice(5))} (${esc(ago(lastS.time))})` : '',
     ].filter(Boolean);
-    ka.push(kpi('Activity', lvl ? `<span class="${actSt === 'bad' ? 'lx-bad' : actSt === 'warn' ? 'lx-warn' : ''}">${esc(lvl)}</span>` : '–', '', al.join('<br>'), actSt,
+    // No activity: the newest run of still checks (no movement for a while) stays red until acknowledged
+    const actEv = runStart(all.filter(f => f.d && (f.type === 'mortality' || f.d.mortality !== undefined)), f => f.type === 'mortality' || f.d.mortality === 'suspected' || f.d.mortality === 'confirmed');
+    const actL = latch('act', actEv ? (actEv.type === 'mortality' ? rxTime(actEv) : actEv.time) : null, 'No activity (still check) since');
+    ka.push(kpi('Activity', lvl ? `<span class="${actL || actSt === 'bad' ? 'lx-bad' : actSt === 'warn' ? 'lx-warn' : ''}">${esc(lvl)}</span>` : '–', '', al.join('<br>'), actL ? 'bad' : actSt,
       'levels: no movement under 5 mg, low 5–20 mg, medium 20–80 mg, high 80 mg and up. Face: moving = happy; no movement in the newest cycle or from the tag\'s still check = so-so; no movement for a long time = sad',
-      act && !actOld(act.f) ? actGauge(act.v) : '', Math.max(act ? act.t : 0, mortNew ? rxTime(mFrame) : mortF ? mortF.time : 0) || null));
+      (actL ? actL.html : '') + (act && !actOld(act.f) ? actGauge(act.v) : ''), Math.max(act ? act.t : 0, mortNew ? rxTime(mFrame) : mortF ? mortF.time : 0) || null));
     if (tstF) { const cs = clockState(), bad = Object.entries(tstF.d.tests).filter(([, v]) => !v).map(([n]) => n); if (cs && !cs.ok) bad.push('clock not synced'); const n = cs ? 7 : 6; k.push(kpi('Self-tests', bad.length ? `${n - bad.length} of ${n}` : `All ${n}`, '', bad.length ? `failed: ${esc(bad.join(', '))}` : cs ? `passed · clock synced${cs.first ? '' : ` since ${esc(sast(cs.since).slice(11))}`}` : 'passed', bad.length ? 'bad' : 'ok', 'sad if any self-test failed or the clock is not set (no GPS fix since start-up)', '', tstF.time)); }
     // Last reset: the newest start-up frame's reason, with counts of watchdog, downlink and Bluetooth resets.
     // The face follows the watchdog (the firmware hung and was restarted).
@@ -868,10 +915,11 @@
     const wdAll = suAll.filter(f => f.d.reason === 'watchdog'), wdLast = wdAll.length ? wdAll[wdAll.length - 1] : null, wdAgeH = wdLast ? (Date.now() / 1000 - wdLast.time) / 3600 : null;
     const suF = F.filter(f => f.type === 'start-up' && f.d), nOf = r => suF.filter(f => f.d.reason === r).length;
     const RS = { '24h': '24 h', '7d': '7 days', '30d': '30 days' }[range] || 'period';
+    const resetL = latch('reset', suLast ? suLast.time : null, `Reset: ${suLast ? RESET_SHORT[suLast.d.reason] || suLast.d.reason : ''}`);
     k.push(kpi('Last reset', suLast ? esc(RESET_SHORT[suLast.d.reason] || suLast.d.reason || '?') : 'None', '', suLast
       ? `${esc(ago(suLast.time))}${suLast.d.reason === 'by hand or downlink' ? ' (downlink or by hand)' : ''} · firmware ${esc(suLast.d.version || '–')}<br>${esc(RS)}: watchdog ${esc(nOf('watchdog'))} · downlink ${esc(nOf('by hand or downlink'))} · Bluetooth ${esc(nOf('after a Bluetooth visit'))}${wdLast && suLast.d.reason !== 'watchdog' ? `<br>last watchdog ${esc(ago(wdLast.time))}` : ''}`
       : 'no start-up frame in the frames held',
-      wdAgeH === null || wdAgeH >= 168 ? 'ok' : wdAgeH >= 24 ? 'warn' : 'bad', 'reason from the start-up frames; the face follows watchdog resets: sad after one in the last 24 h, so-so within 7 days, happy otherwise', '', suLast ? suLast.time : null));
+      resetL ? 'bad' : wdAgeH === null || wdAgeH >= 168 ? 'ok' : wdAgeH >= 24 ? 'warn' : 'bad', 'reason from the start-up frames; red until the newest reset (any cause, e.g. a firmware update) is acknowledged; after that the face follows watchdog resets: sad after one in the last 24 h, so-so within 7 days, happy otherwise', resetL ? resetL.html : '', suLast ? suLast.time : null));
     // Delivery over the selected time range; still to recover counts the last 3 days (all the tag keeps)
     const dpct = dl.sent ? dl.got / dl.sent : null;
     const RANGE_TXT = { '24h': 'the last 24 hours', '7d': 'the last 7 days', '30d': 'the last 30 days' }, RANGE_SHORT = { '24h': '24 h', '7d': '7 days', '30d': '30 days' };
@@ -1905,7 +1953,7 @@
     meta = payload.meta; lastIv = bundle.iv; all = prepare(payload.frames || []);
     $('name').textContent = meta.name; document.title = meta.name;
     $('take').textContent = `Custos V12 tag, Sigfox ${meta.device}. Every frame reaches this page a few minutes after the Sigfox backend receives it. Times are SAST.`;
-    ui.hide(); render();
+    ui.hide(); render(); acksLoad();
     if (!dlStarted) { dlStarted = true; dlSetup(); window.addEventListener('hashchange', infoShow); }
     infoShow();
   }
