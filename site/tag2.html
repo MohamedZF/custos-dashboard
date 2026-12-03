@@ -915,9 +915,13 @@
     const wdAll = suAll.filter(f => f.d.reason === 'watchdog'), wdLast = wdAll.length ? wdAll[wdAll.length - 1] : null, wdAgeH = wdLast ? (Date.now() / 1000 - wdLast.time) / 3600 : null;
     const suF = F.filter(f => f.type === 'start-up' && f.d), nOf = r => suF.filter(f => f.d.reason === r).length;
     const RS = { '24h': '24 h', '7d': '7 days', '30d': '30 days' }[range] || 'period';
+    // Firmware changes: start-up frames whose version differs from the start-up before
+    const fwCh = suAll.slice(1).map((f, i) => ({ f, from: suAll[i].d.version, to: f.d.version })).filter(c => c.from && c.to && c.from !== c.to);
+    const fwLast = fwCh.length ? fwCh[fwCh.length - 1] : null, fwN = fwCh.filter(c => F.includes(c.f)).length;
+    const fwLine = fwLast ? `<br>firmware ${esc(fwLast.from)} \u2192 <b>${esc(fwLast.to)}</b> ${esc(sast(fwLast.f.time).slice(5))} (${esc(ago(fwLast.f.time))})${fwN > 1 ? ` \u00b7 ${esc(fwN)} changes in ${esc(RS)}` : ''}` : '';
     const resetL = latch('reset', suLast ? suLast.time : null, `Reset: ${suLast ? RESET_SHORT[suLast.d.reason] || suLast.d.reason : ''}`);
     k.push(kpi('Last reset', suLast ? esc(RESET_SHORT[suLast.d.reason] || suLast.d.reason || '?') : 'None', '', suLast
-      ? `${esc(ago(suLast.time))}${suLast.d.reason === 'by hand or downlink' ? ' (downlink or by hand)' : ''} · firmware ${esc(suLast.d.version || '–')}<br>${esc(RS)}: watchdog ${esc(nOf('watchdog'))} · downlink ${esc(nOf('by hand or downlink'))} · Bluetooth ${esc(nOf('after a Bluetooth visit'))}${wdLast && suLast.d.reason !== 'watchdog' ? `<br>last watchdog ${esc(ago(wdLast.time))}` : ''}`
+      ? `${esc(ago(suLast.time))}${suLast.d.reason === 'by hand or downlink' ? ' (downlink or by hand)' : ''} · firmware ${esc(suLast.d.version || '–')}<br>${esc(RS)}: watchdog ${esc(nOf('watchdog'))} · downlink ${esc(nOf('by hand or downlink'))} · Bluetooth ${esc(nOf('after a Bluetooth visit'))} \u00b7 firmware update ${esc(nOf('firmware update'))}${fwLine}${wdLast && suLast.d.reason !== 'watchdog' ? `<br>last watchdog ${esc(ago(wdLast.time))}` : ''}`
       : 'no start-up frame in the frames held',
       resetL ? 'bad' : wdAgeH === null || wdAgeH >= 168 ? 'ok' : wdAgeH >= 24 ? 'warn' : 'bad', 'reason from the start-up frames; red until the newest reset (any cause, e.g. a firmware update) is acknowledged; after that the face follows watchdog resets: sad after one in the last 24 h, so-so within 7 days, happy otherwise', resetL ? resetL.html : '', suLast ? suLast.time : null));
     // Delivery over the selected time range; still to recover counts the last 3 days (all the tag keeps)
