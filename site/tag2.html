@@ -853,7 +853,7 @@
     const stations = new Set(F.map(f => f.station).filter(Boolean)).size;
     const silent = last ? (Date.now() / 1000 - rxTime(last)) / 60 : 1e9;
     const k = [], ka = [];   // k: the tag's own state; ka: the animal (position, GPS, activity)
-    ka.push(kpi('Last frame', last ? esc(ago(rxTime(last))) : '–', '', last ? `${esc(TYPE[last.type] || 'unknown')}${last.recovered ? ' (recovered)' : ''} · seq ${esc(last.seq)}` : 'No frames yet',
+    ka.push(kpi('Last frame', last ? esc(ago(rxTime(last))) : '–', '', last ? `<span class="lx-chip ty-${esc(TYPE[last.type] ? last.type : 'other')}">${esc(dreqOf(last) ? 'Health + downlink' : TYPE[last.type] || 'unknown')}</span>${last.recovered ? ' (recovered)' : ''} · seq ${esc(last.seq)}` : 'No frames yet',
       !last ? 'bad' : silent > 45 ? 'bad' : silent > 20 ? 'warn' : 'ok', 'a frame is due every 15 min; so-so after 20 min, sad after 45', last ? lastFrameGauge(silent) : ''));
     const pmv = h ? h.d.supply_mv : p ? p.d.battery_mv : null, pAt = h ? h.time : p ? p.time : null;
     let gpsLeft = null, repTile = '';     // GPS life without sun (Supply tile); reporting left once GPS is off
