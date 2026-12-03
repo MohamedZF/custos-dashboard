@@ -776,7 +776,7 @@
   // ---------- acknowledge: reset, no activity and no GPS fix stay red until acknowledged ----------
   // For each alarm, the time of the newest event acknowledged; a newer event turns the tile red again.
   // Shared with everyone through the downlink server (same key as downlinks):
-  //   GET  /acks/<TAG>                 -> { acks: { reset, act, gps } }   (event times, Unix seconds)
+  //   GET  /acks/<TAG>                 -> { acks: { reset, fw, act, gps } }   (event times, Unix seconds)
   //   POST /acks/<TAG> { key, t }      -> { acks: {...} }                  (the server keeps the larger t)
   // Until the server has these, acknowledgements fall back to this browser (localStorage) and the tile says so.
   const ACK_KEY = () => 'custos-ack-' + TAG;
@@ -799,8 +799,9 @@
     acks = a;
   }
   // An unacknowledged event: { html } with its line and button for the tile, or null once acknowledged.
+  // key may list several alarms ("reset,fw") that one button acknowledges together.
   function latch(key, evT, what) {
-    if (!evT || evT <= (ackGet()[key] || 0)) return null;
+    if (!evT || key.split(',').every(k => evT <= (ackGet()[k] || 0))) return null;
     return { html: `<div class="lx-ack"><span>⚠ ${esc(what)} ${esc(sast(evT).slice(5))} SAST, not acknowledged${acksShared ? '' : ' <span title="the downlink server does not keep acknowledgements yet, so this one is kept in this browser only">(this browser only)</span>'}</span><button type="button" class="lx-ack-btn" data-ack="${esc(key)}" data-t="${esc(evT)}">Acknowledge</button></div>` };
   }
   // The first frame of the newest run of frames matching bad (an episode: e.g. searches without a fix in a row),
@@ -809,7 +810,7 @@
   $('kpis').addEventListener('click', e => {
     const b = e.target.closest('[data-ack]'); if (!b || b.disabled) return;
     b.disabled = true; b.textContent = 'Saving…';
-    ackSet(b.dataset.ack, +b.dataset.t).finally(render);
+    b.dataset.ack.split(',').reduce((p, k) => p.then(() => ackSet(k, +b.dataset.t)), Promise.resolve()).finally(render);
   });
   function renderKpis(F) {
     const last = all.reduce((a, f) => (!a || rxTime(f) > rxTime(a) ? f : a), null);
@@ -919,11 +920,17 @@
     const fwCh = suAll.slice(1).map((f, i) => ({ f, from: suAll[i].d.version, to: f.d.version })).filter(c => c.from && c.to && c.from !== c.to);
     const fwLast = fwCh.length ? fwCh[fwCh.length - 1] : null, fwN = fwCh.filter(c => F.includes(c.f)).length;
     const fwLine = fwLast ? `<br>firmware ${esc(fwLast.from)} \u2192 <b>${esc(fwLast.to)}</b> ${esc(sast(fwLast.f.time).slice(5))} (${esc(ago(fwLast.f.time))})${fwN > 1 ? ` \u00b7 ${esc(fwN)} changes in ${esc(RS)}` : ''}` : '';
-    const resetL = latch('reset', suLast ? suLast.time : null, `Reset: ${suLast ? RESET_SHORT[suLast.d.reason] || suLast.d.reason : ''}`);
+    // A firmware change is its own alarm (key fw): red with an Acknowledge button until acknowledged. When it came
+    // with the newest reset, one button acknowledges both.
+    const fwWhat = fwLast ? `Firmware changed ${fwLast.from} \u2192 ${fwLast.to}` : '';
+    const fwOnReset = fwLast && suLast && fwLast.f === suLast;
+    const resetL = fwOnReset ? latch('reset,fw', suLast.time, `Reset: ${RESET_SHORT[suLast.d.reason] || suLast.d.reason} \u00b7 ${fwWhat}`)
+      : latch('reset', suLast ? suLast.time : null, `Reset: ${suLast ? RESET_SHORT[suLast.d.reason] || suLast.d.reason : ''}`);
+    const fwL = fwOnReset ? null : latch('fw', fwLast ? fwLast.f.time : null, fwWhat);
     k.push(kpi('Last reset', suLast ? esc(RESET_SHORT[suLast.d.reason] || suLast.d.reason || '?') : 'None', '', suLast
       ? `${esc(ago(suLast.time))}${suLast.d.reason === 'by hand or downlink' ? ' (downlink or by hand)' : ''} · firmware ${esc(suLast.d.version || '–')}<br>${esc(RS)}: watchdog ${esc(nOf('watchdog'))} · downlink ${esc(nOf('by hand or downlink'))} · Bluetooth ${esc(nOf('after a Bluetooth visit'))} \u00b7 firmware update ${esc(nOf('firmware update'))}${fwLine}${wdLast && suLast.d.reason !== 'watchdog' ? `<br>last watchdog ${esc(ago(wdLast.time))}` : ''}`
       : 'no start-up frame in the frames held',
-      resetL ? 'bad' : wdAgeH === null || wdAgeH >= 168 ? 'ok' : wdAgeH >= 24 ? 'warn' : 'bad', 'reason from the start-up frames; red until the newest reset (any cause, e.g. a firmware update) is acknowledged; after that the face follows watchdog resets: sad after one in the last 24 h, so-so within 7 days, happy otherwise', resetL ? resetL.html : '', suLast ? suLast.time : null));
+      resetL || fwL ? 'bad' : wdAgeH === null || wdAgeH >= 168 ? 'ok' : wdAgeH >= 24 ? 'warn' : 'bad', 'reason from the start-up frames; red until the newest reset (any cause, e.g. a firmware update) is acknowledged; after that the face follows watchdog resets: sad after one in the last 24 h, so-so within 7 days, happy otherwise', (resetL ? resetL.html : '') + (fwL ? fwL.html : ''), suLast ? suLast.time : null));
     // Delivery over the selected time range; still to recover counts the last 3 days (all the tag keeps)
     const dpct = dl.sent ? dl.got / dl.sent : null;
     const RANGE_TXT = { '24h': 'the last 24 hours', '7d': 'the last 7 days', '30d': 'the last 30 days' }, RANGE_SHORT = { '24h': '24 h', '7d': '7 days', '30d': '30 days' };
