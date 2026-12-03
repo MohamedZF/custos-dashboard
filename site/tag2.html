@@ -801,7 +801,8 @@
       !h ? '' : h.d.temp_c > 55 ? 'bad' : h.d.temp_c > 45 || h.d.temp_c === 0 ? 'warn' : 'ok', 'so-so above 45 °C or at 0 °C (0 also means colder), sad above 55 °C', h ? thermo(h.d.temp_c) : '', h ? h.time : null));
     // GPS: newest fix, what the newest search got (fix type, accuracy, time to fix), back-off, life left without sun
     const fixAgeH = fix ? (Date.now() / 1000 - fix.time) / 3600 : null;
-    const ps = [...all].reverse().find(f => f.d && f.type === 'position');
+    // The newest search: a position frame's, or a start-up frame's (the start-up search: fix type and time to fix)
+    const ps = [...all].reverse().find(f => f.d && (f.type === 'position' || (f.type === 'start-up' && f.d.fix)));
     const isFix = f => f && (f.d.fix === 'FIX' || f.d.fix === 'FIX_POOR');
     const FIXSHORT = { FIX: 'Fix', FIX_POOR: 'Poor fix', NO_FIX: 'No fix', NO_SKY: 'No sky' };
     const searchOld = !ps || Date.now() / 1000 - ps.time > 2 * 3600 || (h && h.d.level >= 2);
@@ -817,7 +818,7 @@
     const SKY_ST = { FIX: 'ok', FIX_POOR: 'ok', NO_FIX: 'warn', NO_SKY: 'bad' };
     let gpsSt = searchOld ? '' : SKY_ST[ps.d.fix];
     if (backedOff && rank.warn > rank[gpsSt]) gpsSt = 'warn';
-    const gpsSub = !ps ? 'no search yet' : searchOld ? `last search ${esc(sast(ps.time).slice(5))}` : `search at ${esc(sast(ps.time).slice(11))}${backedOff ? ' · <b class="lx-warn" title="after 3 misses the tag searches once an hour">backed off</b>' : ''}`;
+    const gpsSub = !ps ? 'no search yet' : searchOld ? `last search ${esc(sast(ps.time).slice(5))}` : `${ps.type === 'start-up' ? 'start-up search' : 'search'} at ${esc(sast(ps.time).slice(11))}${backedOff ? ' · <b class="lx-warn" title="after 3 misses the tag searches once an hour">backed off</b>' : ''}`;
     ka.push(kpi('GPS', !ps ? '–' : searchOld ? 'Off' : esc(FIXSHORT[ps.d.fix]), '', gpsSub, gpsSt,
       'worst of: the newest search (fix = happy, no fix = so-so, no sky = sad) and backed off (so-so)', '', ps ? ps.time : null));
     // Fix quality: accuracy and time to fix of the newest fix
@@ -947,7 +948,10 @@
     // Per-hour miss counts (0.6+): backed off only if the last 3 searches missed and the newest health frame
     // counts at most 1 miss in its hour (a tag still searching every cycle misses 2-4 an hour; from 0.8.14
     // it never backs off before its first fix since start-up)
-    const last3 = P.slice(-3), backedOff = h && (missPerHour(h) ? last3.length === 3 && last3.every(f => f.d.fix !== 'FIX' && f.d.fix !== 'FIX_POOR') && h.d.gps_misses <= 1 : h.d.gps_misses >= 3);
+    // A start-up since the third-last position frame (a restart ends any back-off; its search is a search too)
+    const last3 = P.slice(-3), su = [...all].reverse().find(f => f.type === 'start-up' && f.d);
+    const restarted = !!su && last3.length > 0 && su.time >= last3[0].time;
+    const backedOff = !restarted && h && (missPerHour(h) ? last3.length === 3 && last3.every(f => f.d.fix !== 'FIX' && f.d.fix !== 'FIX_POOR') && h.d.gps_misses <= 1 : h.d.gps_misses >= 3);
     const fixes = recent.filter(f => f.d.fix === 'FIX' || f.d.fix === 'FIX_POOR').length;
     return { perHour: backedOff ? 1 : 4, searchS, ephS: fixes ? 17.5 : 0,
       text: `${backedOff ? 'backed off to 1 search an hour' : '4 searches an hour'}, about ${searchS} s each (${fixes} of the last ${recent.length} got a fix)` };
