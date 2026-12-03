@@ -690,7 +690,7 @@
   // GPS: accuracy of the newest fix (the tag reports 2, 3, 5, 8, 12, 20 or 50 m) and its time to fix.
   // Not thresholds from the firmware: good to 8 m, so-so 12–20 m, poor 50 m; TTF good under 15 s (warm start),
   // so-so to 45 s, slow (more power per fix) from 45 s.
-  const accGauge = m => grade(Math.min(m, 30), { lo: 0, hi: 30, unit: 'm', cap: `Accuracy ±${m} m`, fmt: x => String(x), bands: [
+  const accGauge = m => grade(Math.min(m, 50), { lo: 0, hi: 50, unit: 'm', cap: `Accuracy ±${m} m`, fmt: x => String(x), bands: [
     { to: 10, c: G_OK, name: 'good' }, { to: 25, c: G_WARN, name: 'so-so' }, { to: Infinity, c: G_BAD, name: 'poor' }] });
   const ttfGauge = (s, med) => grade(Math.min(s, 90), { lo: 0, hi: 90, unit: 's', cap: `Time to fix ${s} s${med !== null && med !== undefined ? ` · 24 h median ${Math.round(med)} s` : ''}`, fmt: x => String(x), bands: [
     { to: 15, c: G_OK, name: 'quick' }, { to: 45, c: G_WARN, name: 'slower' }, { to: Infinity, c: G_BAD, name: 'slow: costs more power' }] });
