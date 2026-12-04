@@ -91,6 +91,8 @@
 #dash-root .lx-tests { display: flex; flex-wrap: wrap; gap: 6px; }
 #dash-root .lx-test { font-size: var(--cds-font-size-caption); border-radius: 4px; padding: 2px 8px; border: 1px solid var(--color-border-line); }
 #dash-root .lx-test.ok { color: var(--color-ok); } #dash-root .lx-test.bad { color: var(--color-bad); border-color: var(--color-bad); }
+#dash-root .lx-test.warn { color: var(--color-warn); border-color: var(--color-warn); }
+#dash-root .lx-chip.sd-w { color: var(--color-ok); margin-right: 6px; } #dash-root .lx-chip.sd-w.bad { color: var(--color-bad); } #dash-root .lx-chip.sd-w.warn { color: var(--color-warn); }
 #dash-root a.lx-geo { color: inherit; text-decoration: underline dotted; text-underline-offset: 2px; cursor: pointer; white-space: nowrap; }
 #dash-root a.lx-geo:hover { color: var(--s1); text-decoration-style: solid; }
 #dash-root .lx-map2 { height: 380px; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); overflow: hidden; background: var(--color-bg); }
@@ -303,7 +305,7 @@
     <div class="lx-card"><h3>Temperature</h3><p class="lx-note">The nRF chip's temperature from each health frame, in whole degrees (0 means 0 °C or colder). The background uses the Temperature tile's colours: amber at 0 °C and above 45 °C, red above 55 °C.</p>
       <div class="lx-chart" id="ch-temp"></div></div>
   </div>
-  <div class="lx-card"><h3>Self-tests and events</h3><p class="lx-note">Self-tests from the newest health, position or start-up frame. The clock is synced when the tag's newest health, activity or start-up frame carries its time (set by a GPS fix; blank until then). Events are what the tag logged in the hour before each health frame.</p>
+  <div class="lx-card"><h3>Self-tests and events</h3><p class="lx-note">Self-tests from the newest health, position or start-up frame. The clock is synced when the tag's newest health, activity or start-up frame carries its time (set by a GPS fix; blank until then). Events are what the tag logged in the hour before each health frame. <b>SD written</b> shows the newest write to the SD card (green done, amber partial, red failed or no card); a <b>✎ written</b> chip in the SD column marks the health frames with a write in the hour before them (the data waiting in flash dropped).</p>
     <div class="lx-tests" id="tests"></div>
     <div class="lx-tbl-wrap" style="margin-top:14px;max-height:16rem"><table class="lx-tbl" id="events"></table></div></div>
 
@@ -468,6 +470,19 @@
     if (d.days_since_sd > 0) return { big: `Over ${d.days_since_sd} day${d.days_since_sd === 1 ? '' : 's'}`, ago: `over ${d.days_since_sd} day${d.days_since_sd === 1 ? '' : 's'} ago`, when: 'no write since' };
     if (wait <= 1) return { big: 'Under 1 day', ago: 'within the last day', when: 'within the last day' };
     return { big: `${wait - 1}–${wait} days`, ago: `${wait - 1}–${wait} days ago`, when: 'from the data waiting' };
+  }
+  // The health frames that show an SD write in the hour before them (the same signs as sdWrite: the data
+  // waiting in flash drops, or the days since the last write go back to 0 without a restart; the frame
+  // before no more than 3 h earlier), with the waiting days before and after
+  function sdWrites() {
+    const H = all.filter(f => f.type === 'health' && f.d), m = new Map();
+    for (let i = 1; i < H.length; i++) {
+      const a = H[i - 1].d, b = H[i].d;
+      if (H[i].time - H[i - 1].time > 3 * 3600) continue;
+      if ((b.days_waiting ?? 0) < (a.days_waiting ?? 0) || (a.days_since_sd > 0 && b.days_since_sd === 0 && !b.restarts))
+        m.set(H[i], { from: H[i - 1].time, w0: a.days_waiting ?? 0, w1: b.days_waiting ?? 0 });
+    }
+    return m;
   }
   const median = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
   document.addEventListener('click', e => {
@@ -1018,10 +1033,15 @@
       { empty: 'No health frames in this period.', minPad: 2, tipfmt: v => v + ' °C', label: 'Temperature over time', hourGrid: true, lastMark: true, xTitle: 'Time (SAST)', yTitle: 'Temperature (°C)',
         // the Temperature tile's colours: so-so at 0 °C (or colder) and above 45 °C, sad above 55 °C (whole degrees)
         bands: [[-99, 0.5, 'var(--color-warn)', '0 °C or colder'], [0.5, 45.5, 'var(--color-ok)', 'good'], [45.5, 55.5, 'var(--color-warn)', 'warm'], [55.5, 199, 'var(--color-bad)', 'hot']] });
+    // SD card: the newest write and how it went (done = green, partial = amber, failed or no card = red)
+    const SD_CLS = { done: 'ok', partial: 'warn', failed: 'bad', 'no card': 'bad' };
+    const sdChip = () => { const sw = sdWrite(); if (!sw) return ''; const t = sdText(sw), r = sw.h.d.last_sd;
+      return `<span class="lx-test ${SD_CLS[r] || ''}" title="${esc(`Last SD write: ${t.ago} (${t.when}); result ${r}${sw.h.d.sd_free_pct !== null ? `, ${sw.h.d.sd_free_pct}% free` : ''}; ${sw.h.d.days_waiting} day(s) of data waiting in flash`)}">${r === 'done' ? '\u2713' : '\u2717'} SD written ${esc(sw.to ? `${sast(sw.from).slice(11)}\u2013${sast(sw.to).slice(11)}` : t.ago)}${r === 'done' ? '' : ` (${esc(r)})`}</span>`; };
+    const sdW = sdWrites();
     const tstF = [...all].reverse().find(f => f.d && f.d.tests), cs = clockState();
-    $('tests').innerHTML = tstF ? Object.entries(tstF.d.tests).map(([n, ok]) => `<span class="lx-test ${ok ? 'ok' : 'bad'}">${ok ? '✓' : '✗'} ${esc(n)}</span>`).join('') + (cs ? `<span class="lx-test ${cs.ok ? 'ok' : 'bad'}" title="from the ${esc(TYPE[cs.f.type].toLowerCase())} frame at ${esc(sast(cs.f.time))}">${cs.ok ? '✓ clock synced' : '✗ clock not synced'}${cs.first ? '' : ` since ${esc(sast(cs.since).slice(11))}`}</span>` : '') + `<span class="lx-sub" style="align-self:center;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)">from ${esc(sast(tstF.time))}</span>` : '<span class="lx-empty" style="min-height:0">No health or position frame yet.</span>';
+    $('tests').innerHTML = tstF ? Object.entries(tstF.d.tests).map(([n, ok]) => `<span class="lx-test ${ok ? 'ok' : 'bad'}">${ok ? '✓' : '✗'} ${esc(n)}</span>`).join('') + (cs ? `<span class="lx-test ${cs.ok ? 'ok' : 'bad'}" title="from the ${esc(TYPE[cs.f.type].toLowerCase())} frame at ${esc(sast(cs.f.time))}">${cs.ok ? '✓ clock synced' : '✗ clock not synced'}${cs.first ? '' : ` since ${esc(sast(cs.since).slice(11))}`}</span>` : '') + sdChip() + `<span class="lx-sub" style="align-self:center;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)">from ${esc(sast(tstF.time))}</span>` : '<span class="lx-empty" style="min-height:0">No health or position frame yet.</span>';
     const ev = [...H].reverse();
-    $('events').innerHTML = ev.length ? '<thead><tr><th>Health frame</th><th class="lx-num">Events</th><th>Last event</th><th class="lx-num">GPS misses</th><th class="lx-num">Restarts</th><th>SD</th></tr></thead><tbody>' + ev.map(f => `<tr><td>${esc(sast(f.time))}${dreqOf(f) ? ' <span class="lx-chip ty-health">+ downlink</span>' : ''}</td><td class="lx-num">${esc(f.d.errors === 15 ? '15+' : f.d.errors)}</td><td>${f.d.errors ? `${esc(f.d.last_error)} · ${esc(EV[f.d.last_error] || 'unknown code')}` : '–'}</td><td class="lx-num">${esc(missN(f))}${missPerHour(f) ? '' : ' in a row'}</td><td class="lx-num">${esc(f.d.restarts)}</td><td>${esc(f.d.last_sd)}${f.d.sd_free_pct !== null ? `, ${esc(f.d.sd_free_pct)}% free` : ''}</td></tr>`).join('') + '</tbody>' : '<tbody><tr><td>No health frames in this period.</td></tr></tbody>';
+    $('events').innerHTML = ev.length ? '<thead><tr><th>Health frame</th><th class="lx-num">Events</th><th>Last event</th><th class="lx-num">GPS misses</th><th class="lx-num">Restarts</th><th>SD</th></tr></thead><tbody>' + ev.map(f => `<tr><td>${esc(sast(f.time))}${dreqOf(f) ? ' <span class="lx-chip ty-health">+ downlink</span>' : ''}</td><td class="lx-num">${esc(f.d.errors === 15 ? '15+' : f.d.errors)}</td><td>${f.d.errors ? `${esc(f.d.last_error)} · ${esc(EV[f.d.last_error] || 'unknown code')}` : '–'}</td><td class="lx-num">${esc(missN(f))}${missPerHour(f) ? '' : ' in a row'}</td><td class="lx-num">${esc(f.d.restarts)}</td><td>${sdW.has(f) ? `<span class="lx-chip sd-w ${SD_CLS[f.d.last_sd] === 'ok' ? '' : SD_CLS[f.d.last_sd] || ''}" title="${esc(`SD write between ${sast(sdW.get(f).from).slice(11)} and ${sast(f.time).slice(11)}: data waiting in flash went from ${sdW.get(f).w0} to ${sdW.get(f).w1} day(s)`)}">\u270e written</span>` : ''}${esc(f.d.last_sd)}${f.d.sd_free_pct !== null ? `, ${esc(f.d.sd_free_pct)}% free` : ''}</td></tr>`).join('') + '</tbody>' : '<tbody><tr><td>No health frames in this period.</td></tr></tbody>';
   }
   // ---------- power level and time to live (no sun) ----------
   // Figures from "Custos V12 power testing report" (26 Nov 2026) and the functional spec's default levels.
