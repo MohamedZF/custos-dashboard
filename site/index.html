@@ -10,6 +10,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@400&display=swap">
 <link rel="stylesheet" href="common.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <style>
 #dash-root { max-width: 960px; }
 #dash-root .hm { display: flex; flex-direction: column; gap: var(--cds-gap-lg); }
@@ -33,6 +35,15 @@
 #dash-root .hm-stats dd { margin: 0; font-size: var(--cds-font-size-body); font-variant-numeric: tabular-nums; }
 #dash-root .hm-open { margin-top: auto; align-self: flex-start; font-size: var(--cds-font-size-body); font-weight: 600; padding: 9px 14px; border-radius: 6px; background: var(--color-fg); color: var(--color-bg); }
 #dash-root .hm-tag.is-empty .hm-open { background: transparent; color: var(--color-fg-muted); padding-left: 0; font-weight: 400; }
+#dash-root .hm-mapcard { padding: 20px; background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 12px; display: flex; flex-direction: column; gap: 10px; }
+#dash-root .hm-mapcard h2 { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: 1.45rem; margin: 0; }
+#dash-root .hm-mapcard p { margin: 0; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); line-height: 1.5; }
+#dash-root .hm-map { height: 440px; border: 1px solid var(--color-border-line); border-radius: 8px; overflow: hidden; background: var(--color-bg); }
+#dash-root .hm-map .leaflet-container { font-family: inherit; }
+#dash-root .hm-pin { background: var(--s1); color: #fff; border: 2px solid #fff; border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 600; white-space: nowrap; box-shadow: 0 1px 4px rgba(0,0,0,.35); transform: translate(-50%, -50%); display: inline-block; }
+#dash-root .hm-pin.is-old { background: var(--color-fg-muted); }
+#dash-root .hm-maplist { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+#dash-root .hm-maplist b { color: var(--color-fg); font-weight: 600; }
 </style>
 <script src="lock.js"></script>
 </head>
@@ -61,6 +72,12 @@
     <div class="hm-meta lx-meta-row"><span class="lx-status"><i></i><span id="updated">Loading…</span></span><button type="button" class="lx-link-btn" data-lock-now>Lock</button></div>
   </header>
   <section class="hm-grid" id="tags" aria-label="Tags"></section>
+  <section class="hm-mapcard" id="mapcard" aria-labelledby="map-h" hidden>
+    <h2 id="map-h">Latest positions: Custos V12 tags</h2>
+    <p>The newest GPS fix of each V12 tag (V12.1 left out). Grey labels: the fix is more than a day old. Click a label for the time and a link to the tag's dashboard.</p>
+    <div class="hm-map" id="hm-map" role="region" aria-label="Map of the latest V12 tag positions"></div>
+    <div class="hm-maplist" id="hm-maplist"></div>
+  </section>
   <footer>Data from Field Signal, updated by a GitHub Actions job scheduled every 5 minutes. Custos V12 tags send their frames straight from the Sigfox backend and update a few minutes after each frame. Times are SAST.</footer>
 </div>
 
@@ -108,10 +125,38 @@
     el.parentElement.classList.toggle('is-stale', mins > 60);
     el.textContent = `Data updated ${mins < 1 ? 'just now' : mins < 60 ? mins + ' min ago' : Math.floor(mins / 60) + ' h ' + (mins % 60) + ' min ago'}` + (mins > 60 ? ' (updates seem delayed)' : ' · checked every 5 minutes');
   }
+  // One map of the newest GPS fix of every V12 tag except V12.1 (3B4D873).
+  const MAP_SKIP = new Set(['3B4D873']);
+  let map = null, mapLayer = null;
+  function renderMap() {
+    const pts = home.tags.filter(t => t.kind === 'v2' && !MAP_SKIP.has(t.id) && t.latest_fix);
+    const card = document.getElementById('mapcard');
+    const missing = home.tags.filter(t => t.kind === 'v2' && !MAP_SKIP.has(t.id) && t.latest_fix === null).map(t => t.name);   // undefined: data from before the map
+    card.hidden = !pts.length && !missing.length;
+    if (card.hidden || typeof L === 'undefined') return;
+    document.getElementById('hm-maplist').innerHTML = pts.map(t => `<span><b>${esc(t.name)}</b> ${esc(t.latest_fix.lat.toFixed(5))}, ${esc(t.latest_fix.lon.toFixed(5))} · ${esc(since(t.latest_fix.utc))}</span>`).join('')
+      + (missing.length ? `<span>No fix yet: ${esc(missing.join(', '))}</span>` : '');
+    if (!map) {
+      map = L.map('hm-map', { zoomSnap: 0.5, scrollWheelZoom: false });
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(map);
+      mapLayer = L.layerGroup().addTo(map);
+    }
+    mapLayer.clearLayers();
+    pts.forEach(t => {
+      const f = t.latest_fix, old = (Date.now() - Date.parse(f.utc)) / 3600e3 > 24;
+      L.marker([f.lat, f.lon], { icon: L.divIcon({ className: '', html: `<span class="hm-pin${old ? ' is-old' : ''}">${esc(t.name.replace(/^Custos\s*/, ''))}</span>`, iconSize: [0, 0] }), title: t.name })
+        .bindPopup(`<b>${esc(t.name)}</b><br>${esc(f.lat.toFixed(5))}, ${esc(f.lon.toFixed(5))}${f.poor ? ' (poor fix)' : ''}<br>${esc(f.sast)} SAST · ${esc(since(f.utc))}<br><a href="tag2.html?id=${encodeURIComponent(t.id)}">Open dashboard →</a>`)
+        .addTo(mapLayer);
+    });
+    if (pts.length === 1) map.setView([pts[0].latest_fix.lat, pts[0].latest_fix.lon], 15);
+    else if (pts.length) map.fitBounds(pts.map(t => [t.latest_fix.lat, t.latest_fix.lon]), { padding: [40, 40], maxZoom: 16 });
+    else map.setView([-29, 25], 5);
+    setTimeout(() => map.invalidateSize(), 0);
+  }
   function render(payload, bundle) {
     home = payload; lastIv = bundle.iv;
     document.getElementById('tags').innerHTML = home.tags.map(card).join('');
-    ui.hide(); status();
+    ui.hide(); status(); renderMap();
   }
   async function load() {
     try { lastBundle = await CustosLock.fetchBundle('data/tags.enc.json'); }

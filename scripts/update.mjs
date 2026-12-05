@@ -268,8 +268,11 @@ for (const tag of await sigfoxTags()) {
   const h = lastOf('health'), pos = [...dec].reverse().find(x => x.d && (x.d.type === 'position' || x.d.type === 'start-up'))?.d;
   const mv = h ? h.supply_mv : pos?.battery_mv ?? null;   // layout-2 position frames carry no supply
   const fixes = dec.filter(x => x.d && (x.d.type === 'position' || x.d.type === 'start-up') && (x.d.fix === 'FIX' || x.d.fix === 'FIX_POOR') && x.d.position).length;
+  // The newest GPS fix, for the homepage map
+  const lf = [...dec].reverse().find(x => x.d && (x.d.type === 'position' || x.d.type === 'start-up') && (x.d.fix === 'FIX' || x.d.fix === 'FIX_POOR') && x.d.position);
+  const latest_fix = lf ? { lat: lf.d.position[0], lon: lf.d.position[1], utc: new Date(lf.f.time * 1000).toISOString(), sast: sast(lf.f.time), poor: lf.d.fix === 'FIX_POOR' } : null;
   const first = fr[0], last = fr[fr.length - 1];
-  index.push({ id: tag.id, name: tag.name, kind: 'v2', messages: fr.length, first_message_sast: sast(first.time), last_message_sast: sast(last.time),
+  index.push({ id: tag.id, name: tag.name, kind: 'v2', latest_fix, messages: fr.length, first_message_sast: sast(first.time), last_message_sast: sast(last.time),
     last_message_utc: new Date(last.time * 1000).toISOString(), delivery_pct: Math.round(Math.min(1, fr.length / expected) * 1000) / 10,
     battery_v_latest: mv === null ? '' : Math.round(mv / 10) / 100, gps_fixes: fixes, temp_c_latest: h ? h.temp_c : '', msgs_with_activity: '' });
   const meta = { generatedAt, device: tag.id, name: tag.name, kind: 'v2', lastMessageSast: sast(last.time), days: DAYS, months };
