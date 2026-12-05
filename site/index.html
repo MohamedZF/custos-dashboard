@@ -68,7 +68,7 @@
   <header>
     <nav class="hm-tabs" aria-label="Sections"><a href="./" aria-current="page">Tags</a><a href="compare.html">Compare</a></nav>
     <h1>Custos tags</h1>
-    <p class="hm-lead">Choose a tag to open its dashboard: message delivery, battery and temperature, daily activity, and GPS movement on a map.</p>
+    <p class="hm-lead">Choose a tag to open its dashboard: message delivery, battery and temperature, daily activity, and GPS movement on a map. Tags are listed by when they were last heard from, the most recent first.</p>
     <div class="hm-meta lx-meta-row"><span class="lx-status"><i></i><span id="updated">Loading…</span></span><button type="button" class="lx-link-btn" data-lock-now>Lock</button></div>
   </header>
   <section class="hm-grid" id="tags" aria-label="Tags"></section>
@@ -119,6 +119,9 @@
       </dl>
       <span class="hm-open">Open dashboard →</span></a>`;
   }
+  // Most recently seen first, so the active tags are at the top; tags with no messages last.
+  const seenAt = t => t.messages && t.last_message_utc ? Date.parse(t.last_message_utc) : -Infinity;
+  const byLastSeen = () => [...home.tags].sort((a, b) => seenAt(b) - seenAt(a));
   function status() {
     const el = document.getElementById('updated'); if (!home) return;
     const mins = Math.round((Date.now() - Date.parse(home.generatedAt)) / 60000);
@@ -155,7 +158,7 @@
   }
   function render(payload, bundle) {
     home = payload; lastIv = bundle.iv;
-    document.getElementById('tags').innerHTML = home.tags.map(card).join('');
+    document.getElementById('tags').innerHTML = byLastSeen().map(card).join('');
     ui.hide(); status(); renderMap();
   }
   async function load() {
@@ -167,7 +170,7 @@
     render(payload, lastBundle);
   }
   setInterval(load, REFRESH_MS);
-  setInterval(() => { status(); if (home) document.getElementById('tags').innerHTML = home.tags.map(card).join(''); }, 60 * 1000);
+  setInterval(() => { status(); if (home) document.getElementById('tags').innerHTML = byLastSeen().map(card).join(''); }, 60 * 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
   load();
 })();
