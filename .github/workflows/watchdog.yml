@@ -16,6 +16,11 @@ on:
   schedule:
     - cron: '7,37 * * * *'
   workflow_dispatch:
+    inputs:
+      simulate:
+        description: 'Test the alarm: act as if the site were stale (opens the issue; the next normal run closes it)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -34,6 +39,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       SITE: https://mohamedzf.github.io/custos-dashboard/data/tags.enc.json
       LABEL: dashboard-stale
+      SIMULATE: ${{ inputs.simulate && 'yes' || '' }}
     steps:
       - name: Check the live site against the newest frame
         run: |
@@ -47,8 +53,12 @@ jobs:
           }
           behind() {   # prints a reason and returns 0 when the site is behind
             local f s now
-            f=$(frame_t); s=$(site_t); now=$(date -u +%s)
+            f=$(frame_t) || true; s=$(site_t) || true; now=$(date -u +%s)
+            # A failed read must not pass as "up to date": exit 2 fails the run.
+            [[ "$f" =~ ^[0-9]+$ ]] || { echo "::error::Could not read the newest frame time ('$f')" >&2; exit 2; }
+            [[ "$s" =~ ^[0-9]+$ ]] && [ "$s" -gt 0 ] || { echo "::error::Could not read the live site's Last-Modified ('$s')" >&2; exit 2; }
             echo "newest frame $(date -u -d @$f '+%F %T') UTC, site published $(date -u -d @$s '+%F %T') UTC" >&2
+            if [ -n "$SIMULATE" ]; then echo "TEST of the watchdog alarm (simulated, the site is fine)."; return 0; fi
             if [ $(( now - f )) -ge 600 ] && [ $(( f - s )) -gt 1200 ]; then
               echo "The live dashboard was last published $(date -u -d @$s '+%F %H:%M') UTC, $(( (f - s) / 60 )) min before the newest stored frame ($(date -u -d @$f '+%F %H:%M') UTC)."
               return 0
@@ -59,7 +69,9 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/issues?state=open&labels=$LABEL" --jq '.[0].number // empty'
           }
 
-          if ! reason=$(behind); then
+          rc=0; reason=$(behind) || rc=$?
+          [ $rc -eq 2 ] && exit 1
+          if [ $rc -ne 0 ]; then
             echo "Site is up to date."
             n=$(open_issue)
             if [ -n "$n" ]; then
@@ -70,10 +82,14 @@ jobs:
           fi
 
           echo "::warning::$reason Starting Update dashboard."
-          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/update.yml/dispatches" -f ref=main
-          sleep 360
+          if [ -z "$SIMULATE" ]; then
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/update.yml/dispatches" -f ref=main
+            sleep 360
+          fi
 
-          if ! reason=$(behind); then
+          rc=0; reason=$(behind) || rc=$?
+          [ $rc -eq 2 ] && exit 1
+          if [ $rc -ne 0 ]; then
             echo "Fixed by a new Update dashboard run."
             exit 0
           fi
