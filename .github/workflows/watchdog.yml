@@ -1,0 +1,100 @@
+name: Dashboard watchdog
+
+# Checks that the live site keeps up with the stored Sigfox frames. On 6 Dec 2026 GitHub Pages kept
+# serving the 13:00 UTC build for six hours while every "Update dashboard" run reported success.
+#
+# Every 30 minutes: compares when the live site was last published (Last-Modified of tags.enc.json)
+# with the newest stored frame (the newest commit on the frames branch, one per frame).
+# If the site is more than 20 minutes behind a frame that arrived at least 10 minutes ago:
+#   1. starts "Update dashboard" once and checks again after 6 minutes;
+#   2. if still behind, opens an issue labelled "dashboard-stale" (GitHub emails the repo owner)
+#      and this run fails (GitHub also emails about a failed scheduled run).
+# When the site is up to date again, the open issue gets a comment and is closed.
+# "Run workflow" runs the same check by hand.
+
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+  issues: write
+
+concurrency:
+  group: watchdog
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SITE: https://mohamedzf.github.io/custos-dashboard/data/tags.enc.json
+      LABEL: dashboard-stale
+    steps:
+      - name: Check the live site against the newest frame
+        run: |
+          set -euo pipefail
+          frame_t() {
+            gh api "repos/$GITHUB_REPOSITORY/commits/frames" --jq '.commit.committer.date' | xargs -I{} date -u -d {} +%s
+          }
+          site_t() {
+            lm=$(curl -sfI "$SITE?watchdog=$(date +%s)" | tr -d '\r' | awk -F': ' 'tolower($1)=="last-modified"{print $2}')
+            [ -n "$lm" ] && date -u -d "$lm" +%s || echo 0
+          }
+          behind() {   # prints a reason and returns 0 when the site is behind
+            local f s now
+            f=$(frame_t); s=$(site_t); now=$(date -u +%s)
+            echo "newest frame $(date -u -d @$f '+%F %T') UTC, site published $(date -u -d @$s '+%F %T') UTC" >&2
+            if [ $(( now - f )) -ge 600 ] && [ $(( f - s )) -gt 1200 ]; then
+              echo "The live dashboard was last published $(date -u -d @$s '+%F %H:%M') UTC, $(( (f - s) / 60 )) min before the newest stored frame ($(date -u -d @$f '+%F %H:%M') UTC)."
+              return 0
+            fi
+            return 1
+          }
+          open_issue() {
+            gh api "repos/$GITHUB_REPOSITORY/issues?state=open&labels=$LABEL" --jq '.[0].number // empty'
+          }
+
+          if ! reason=$(behind); then
+            echo "Site is up to date."
+            n=$(open_issue)
+            if [ -n "$n" ]; then
+              gh api "repos/$GITHUB_REPOSITORY/issues/$n/comments" -f body="The dashboard is up to date again ($(date -u '+%F %H:%M') UTC). Closing." >/dev/null
+              gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$n" -f state=closed -f state_reason=completed >/dev/null
+            fi
+            exit 0
+          fi
+
+          echo "::warning::$reason Starting Update dashboard."
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/update.yml/dispatches" -f ref=main
+          sleep 360
+
+          if ! reason=$(behind); then
+            echo "Fixed by a new Update dashboard run."
+            exit 0
+          fi
+
+          body="$reason
+
+          The watchdog started \"Update dashboard\" and the site was still behind 6 minutes later.
+
+          The tags and the stored frames are fine (the frames branch is up to date); the problem is between the
+          \"Update dashboard\" run and GitHub Pages. Things to try:
+          - Actions → Update dashboard: did the latest run succeed? If not, open its log.
+          - Actions → Update dashboard → Run workflow, then check the site again in a few minutes.
+          - https://www.githubstatus.com for a Pages or Actions outage.
+
+          This issue closes itself when the site is up to date again. Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          gh label create "$LABEL" --repo "$GITHUB_REPOSITORY" --color D93F0B --description "Live dashboard behind the stored frames" 2>/dev/null || true
+          n=$(open_issue)
+          if [ -n "$n" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$n/comments" -f body="Still behind: $reason" >/dev/null
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "Dashboard is not updating" --label "$LABEL" --body "$body"
+          fi
+          echo "::error::$reason"
+          exit 1

@@ -96,8 +96,9 @@ window.dash = (() => {
     if (!meta) { el.textContent = 'Waiting for the first update'; return; }
     const mins = Math.round((Date.now() - Date.parse(meta.generatedAt)) / 60000);
     const ago = mins < 1 ? 'just now' : mins < 60 ? `${mins} min ago` : `${Math.floor(mins / 60)} h ${mins % 60} min ago`;
-    el.parentElement.classList.toggle('is-stale', mins > 60);
-    el.textContent = `Data updated ${ago}` + (mins > 60 ? ' (updates seem delayed)' : ' · checked every 5 minutes');
+    const at = new Date(meta.generatedAt).toLocaleTimeString('en-ZA', { timeZone: 'Africa/Johannesburg', hour: '2-digit', minute: '2-digit', hour12: false });
+    el.parentElement.classList.toggle('is-stale', mins > 45);
+    el.textContent = `Data updated ${at} SAST (${ago})` + (mins > 45 ? ': updates seem delayed, this may be old data' : '');
   }
   async function load() {
     lastLoad = Date.now();
