@@ -104,6 +104,8 @@ jobs:
           - Actions → Update dashboard → Run workflow, then check the site again in a few minutes.
           - https://www.githubstatus.com for a Pages or Actions outage.
 
+          @${{ github.repository_owner }} (mentioned so GitHub sends an email)
+
           This issue closes itself when the site is up to date again. Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           gh label create "$LABEL" --repo "$GITHUB_REPOSITORY" --color D93F0B --description "Live dashboard behind the stored frames" 2>/dev/null || true
           n=$(open_issue)
