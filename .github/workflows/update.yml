@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 8
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url || steps.deploy2.outputs.page_url || steps.deploy3.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
 
@@ -58,29 +58,49 @@ jobs:
 
       - uses: actions/configure-pages@v5
 
-      - uses: actions/upload-pages-artifact@v3
+      - id: upload
+        uses: actions/upload-pages-artifact@v3
         with:
           path: _site
 
-      # GitHub sometimes cannot find the artifact just uploaded ("No artifacts named github-pages",
-      # 28 Nov 2026 twice): try again after 30 s, then 60 s, before the run fails.
+      # Deploy with a build version unique to this run. actions/deploy-pages labels every deployment
+      # with the commit alone, and on 6 Dec 2026 GitHub kept serving the 13:00 UTC build for six
+      # hours while each run of the same commit "Reported success!" (the data changes, the commit
+      # does not). Same Pages API call as deploy-pages, with <commit>-<run>-<attempt> as the version.
+      # Up to 3 tries, 30 s then 60 s apart (the artifact was sometimes not found at once, 28 Nov 2026).
       - id: deploy
-        uses: actions/deploy-pages@v4
-        continue-on-error: true
-
-      - name: Wait before the second try
-        if: steps.deploy.outcome == 'failure'
-        run: sleep 30
-
-      - id: deploy2
-        if: steps.deploy.outcome == 'failure'
-        uses: actions/deploy-pages@v4
-        continue-on-error: true
-
-      - name: Wait before the last try
-        if: steps.deploy.outcome == 'failure' && steps.deploy2.outcome == 'failure'
-        run: sleep 60
-
-      - id: deploy3
-        if: steps.deploy.outcome == 'failure' && steps.deploy2.outcome == 'failure'
-        uses: actions/deploy-pages@v4
+        uses: actions/github-script@v7
+        env:
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact_id }}
+        with:
+          script: |
+            const version = `${context.sha}-${context.runId}-${context.runAttempt}`;
+            const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+            let last;
+            for (const wait of [0, 30000, 60000]) {
+              await sleep(wait);
+              try {
+                const oidc = await core.getIDToken();
+                const { data } = await github.request('POST /repos/{owner}/{repo}/pages/deployments', {
+                  ...context.repo,
+                  artifact_id: Number(process.env.ARTIFACT_ID),
+                  pages_build_version: version,
+                  oidc_token: oidc,
+                });
+                core.info(`Deployment ${data.id}, version ${version}`);
+                core.setOutput('page_url', data.page_url);
+                for (let i = 0; i < 60; i++) {
+                  await sleep(5000);
+                  const { data: st } = await github.request(
+                    'GET /repos/{owner}/{repo}/pages/deployments/{id}', { ...context.repo, id: data.id });
+                  core.info(`Status: ${st.status}`);
+                  if (st.status === 'succeed') return;
+                  if (/fail|error|cancel|timeout|abort/i.test(st.status)) throw new Error(`Deployment ${st.status}`);
+                }
+                throw new Error('Deployment still not live after 5 min');
+              } catch (e) {
+                last = e;
+                core.warning(`Deploy try failed: ${e.message}`);
+              }
+            }
+            core.setFailed(`Deploy failed: ${last && last.message}`);
