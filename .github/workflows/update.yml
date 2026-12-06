@@ -63,23 +63,27 @@ jobs:
         with:
           path: _site
 
-      # Deploy with a build version unique to this run. actions/deploy-pages labels every deployment
-      # with the commit alone, and on 6 Dec 2026 GitHub kept serving the 13:00 UTC build for six
-      # hours while each run of the same commit "Reported success!" (the data changes, the commit
-      # does not). Same Pages API call as deploy-pages, with <commit>-<run>-<attempt> as the version.
-      # Up to 3 tries, 30 s then 60 s apart (the artifact was sometimes not found at once, 28 Nov 2026).
+      # Deploy with a build version that changes when the data changes. actions/deploy-pages labels
+      # every deployment with the main commit, and on 6 Dec 2026 GitHub kept serving the 13:00 UTC
+      # build for six hours while each run of the same commit "Reported success!" (the data changed,
+      # the commit did not). The version must be a real commit (a made-up label is refused with
+      # "Not Found"), so use the frames branch head: sigfox.yml adds a commit there for every frame.
+      # Falls back to the main commit (the old behaviour) if that is refused. Same Pages API call as
+      # deploy-pages. Up to 3 rounds, 30 s then 60 s apart (artifact not found at once, 28 Nov 2026).
       - id: deploy
         uses: actions/github-script@v7
         env:
           ARTIFACT_ID: ${{ steps.upload.outputs.artifact_id }}
         with:
           script: |
-            const version = `${context.sha}-${context.runId}-${context.runAttempt}`;
+            let framesSha = '';
+            try { framesSha = require('child_process').execSync('git -C _frames rev-parse HEAD').toString().trim(); } catch (e) {}
+            const versions = [...new Set([framesSha, context.sha].filter((v) => /^[0-9a-f]{40}$/.test(v)))];
             const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
             let last;
             for (const wait of [0, 30000, 60000]) {
               await sleep(wait);
-              try {
+              for (const version of versions) try {
                 const oidc = await core.getIDToken();
                 const { data } = await github.request('POST /repos/{owner}/{repo}/pages/deployments', {
                   ...context.repo,
@@ -100,7 +104,7 @@ jobs:
                 throw new Error('Deployment still not live after 5 min');
               } catch (e) {
                 last = e;
-                core.warning(`Deploy try failed: ${e.message}`);
+                core.warning(`Deploy try with version ${version} failed: ${e.status || ''} ${e.message}`);
               }
             }
             core.setFailed(`Deploy failed: ${last && last.message}`);
