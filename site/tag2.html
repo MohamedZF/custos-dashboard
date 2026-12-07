@@ -675,6 +675,8 @@
   const face = (st, why) => st ? `<span class="lx-face" role="img" aria-label="${esc(FACE_WORD[st])}" title="${esc(FACE_WORD[st] + (why ? ': ' + why : ''))}"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="8.6" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="7.2" cy="8" r="1.1" fill="currentColor"/><circle cx="12.8" cy="8" r="1.1" fill="currentColor"/><path d="${FACE_MOUTH[st]}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>` : '';
   // Every tile ends with when its data was last updated (kept current by the clock tick)
   const updTxt = t => `updated ${sast(t).slice(11)} · ${ago(t)}`;
+  // A time-ago value that keeps counting between data loads (tick() below redraws it every second)
+  const liveAgo = t => `<span class="lx-ago" data-t="${t}">${esc(ago(t))}</span>`;
   // Each top tile's title links to its section further down (the card holding that element).
   const GO = { 'Position': 'bmap', 'Activity': 'ch-act', 'Last frame': 'slots', 'Supply': 'ch-supply', 'Reporting left, no sun': 'pw-gauge',
     'Temperature': 'ch-temp', 'Orientation': 'ch-turns-rose', 'GPS': 'fixes', 'Fix quality': 'fixes', 'Self-tests': 'tests', 'Delivery': 'link-facts', 'Signal': 'ch-rssi' };
@@ -868,7 +870,7 @@
     const stations = new Set(F.map(f => f.station).filter(Boolean)).size;
     const silent = last ? (Date.now() / 1000 - rxTime(last)) / 60 : 1e9;
     const k = [], ka = [];   // k: the tag's own state; ka: the animal (position, GPS, activity)
-    ka.push(kpi('Last frame', last ? esc(ago(rxTime(last))) : '–', '', last ? `<span class="lx-chip ty-${esc(TYPE[last.type] ? last.type : 'other')}">${esc(dreqOf(last) ? 'Health + downlink' : TYPE[last.type] || 'unknown')}</span>${last.recovered ? ' (recovered)' : ''} · seq ${esc(last.seq)}` : 'No frames yet',
+    ka.push(kpi('Last frame', last ? liveAgo(rxTime(last)) : '–', '', last ? `<span class="lx-chip ty-${esc(TYPE[last.type] ? last.type : 'other')}">${esc(dreqOf(last) ? 'Health + downlink' : TYPE[last.type] || 'unknown')}</span>${last.recovered ? ' (recovered)' : ''} · seq ${esc(last.seq)}` : 'No frames yet',
       !last ? 'bad' : silent > 45 ? 'bad' : silent > 20 ? 'warn' : 'ok', 'a frame is due every 15 min; so-so after 20 min, sad after 45', last ? lastFrameGauge(silent) : ''));
     const pmv = h ? h.d.supply_mv : p ? p.d.battery_mv : null, pAt = h ? h.time : p ? p.time : null;
     let gpsLeft = null, repTile = '';     // GPS life without sun (Supply tile); reporting left once GPS is off
@@ -919,7 +921,7 @@
     const pgSt = gpsL ? 'bad' : gpsFresh ? '' : [posSt, gpsSt].reduce((a, b) => rank[b] > rank[a] ? b : a, '');
     const skyCls = gpsFresh ? '' : SKY_ST[ps && !searchOld ? ps.d.fix : ''] === 'bad' ? 'lx-bad' : SKY_ST[ps && !searchOld ? ps.d.fix : ''] === 'warn' ? 'lx-warn' : '';
     const gpsWord = !ps ? '\u2013' : searchOld ? 'Off' : fixWord(ps, true);
-    ka.push(kpi('Position', fix ? esc(ago(fix.time)) : 'No fix yet', '',
+    ka.push(kpi('Position', fix ? liveAgo(fix.time) : 'No fix yet', '',
       `${fix ? geo(fix.d.position[0], fix.d.position[1]) : 'no position in the frames held'}<br>GPS: <b class="${skyCls}">${esc(gpsWord)}</b> \u00b7 ${gpsSub}`,
       pgSt, 'worst of: the age of the newest fix (happy within 2 h, sad after 12 h), the newest search (fix = happy, no fix = so-so, no sky = sad) and backed off (so-so); red until a search without a fix is acknowledged, then white until new data comes in',
       gpsL ? gpsL.html : '', Math.max(fix ? fix.time : 0, ps ? ps.time : 0) || null));
@@ -2113,6 +2115,7 @@
   function tick() {
     const c = $('clock'); if (c) c.textContent = new Date(Date.now() + 2 * 3600e3).toISOString().slice(11, 19) + ' SAST';
     document.querySelectorAll('.lx-upd[data-t]').forEach(el => { const t = updTxt(Number(el.dataset.t)); if (el.textContent !== t) el.textContent = t; });
+    document.querySelectorAll('.lx-ago[data-t]').forEach(el => { const t = ago(Number(el.dataset.t)); if (el.textContent !== t) el.textContent = t; });
   }
   tick(); setInterval(tick, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
