@@ -921,8 +921,16 @@
     const pgSt = gpsL ? 'bad' : gpsFresh ? '' : [posSt, gpsSt].reduce((a, b) => rank[b] > rank[a] ? b : a, '');
     const skyCls = gpsFresh ? '' : SKY_ST[ps && !searchOld ? ps.d.fix : ''] === 'bad' ? 'lx-bad' : SKY_ST[ps && !searchOld ? ps.d.fix : ''] === 'warn' ? 'lx-warn' : '';
     const gpsWord = !ps ? '\u2013' : searchOld ? 'Off' : fixWord(ps, true);
+    // Ephemeris (firmware 0.8.23): the newest position frame with a check, and the newest refresh or
+    // complete check. Frames from older firmware carry 0 (no check): no line for those tags
+    const EPH_SHORT = ['', 'complete at the fix', 'refreshed \u2264 10 s', 'refreshed \u2264 30 s', 'refreshed > 30 s',
+      'incomplete', 'cut short', 'GPS gave no report'];
+    const ephF = [...all].reverse().find(f => f.d && f.type === 'position' && f.d.eph > 0);
+    const ephOk = [...all].reverse().find(f => f.d && f.type === 'position' && f.d.eph >= 1 && f.d.eph <= 4);
+    const ephCls = !ephF || gpsFresh ? '' : ephF.d.eph === 5 || ephF.d.eph === 7 ? 'lx-warn' : '';
+    const ephLine = !ephF ? '' : `<br><span title="After every fix the tag asks the GPS which satellites it holds orbit data (ephemeris) for, and keeps it on until every satellite worth having has it (at most 35 s). Complete at the fix: off at once. Refreshed: it stayed on and finished. Incomplete: still missing some at the limit. Cut short: a Bluetooth visit or start-up stopped it. No report: the GPS did not answer, so it ran the old 35 s refresh every 2 h.">Ephemeris: <b class="${ephCls}">${esc(EPH_SHORT[ephF.d.eph])}</b> \u00b7 ${esc(sast(ephF.time).slice(11))}${ephOk && ephOk !== ephF ? ` \u00b7 last good ${esc(sast(ephOk.time).slice(5))}` : ''}</span>`;
     ka.push(kpi('Position', fix ? liveAgo(fix.time) : 'No fix yet', '',
-      `${fix ? geo(fix.d.position[0], fix.d.position[1]) : 'no position in the frames held'}<br>GPS: <b class="${skyCls}">${esc(gpsWord)}</b> \u00b7 ${gpsSub}`,
+      `${fix ? geo(fix.d.position[0], fix.d.position[1]) : 'no position in the frames held'}<br>GPS: <b class="${skyCls}">${esc(gpsWord)}</b> \u00b7 ${gpsSub}${ephLine}`,
       pgSt, 'worst of: the age of the newest fix (happy within 2 h, sad after 12 h), the newest search (fix = happy, no fix = so-so, no sky = sad) and backed off (so-so); red until a search without a fix is acknowledged, then white until new data comes in',
       gpsL ? gpsL.html : '', Math.max(fix ? fix.time : 0, ps ? ps.time : 0) || null));
     // Fix quality: accuracy and time to fix of the newest fix
@@ -1976,7 +1984,7 @@
   // and opened here with the same password); one row per frame as received, resends included.
   const CSV_FIRST = ['received_sast', 'received_utc', 'seq', 'type', 'resent', 'first_sent_sast', 'frame_time_sast', 'raw_hex',
     'rssi_dbm', 'snr_db', 'station'];
-  const CSV_ORDER = ['fix', 'lat', 'lon', 'accuracy_m', 'hdop', 'ttf_s', 'act_median', 'act_max', 'activity_scale', 'still_check', 'still_min_at_least',
+  const CSV_ORDER = ['fix', 'lat', 'lon', 'accuracy_m', 'hdop', 'ttf_s', 'act_median', 'act_max', 'activity_scale', 'still_check', 'still_min_at_least', 'ephemeris',
     'pitch_min_deg', 'pitch_max_deg', 'roll_deg', 'turns', 'supply_mv', 'supply_min_mv', 'level', 'temp_c', 'tests',
     'errors', 'last_error', 'days_waiting', 'last_sd', 'days_since_sd', 'sd_free_pct', 'gps_misses', 'restarts',
     'visits', 'reason', 'battery_mv', 'version', 'firmware', 'config', 'boots', 'layout'];

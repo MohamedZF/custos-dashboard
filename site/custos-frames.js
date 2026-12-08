@@ -47,6 +47,10 @@
   const SD = ["done", "partial", "failed", "no card"];
   const MORT = ["normal", "suspected", "confirmed", "moved again"];
   const STILL_MIN = [0, 15, 30, 60, 120, 180, 240, 360, 480, 600, 720, 960, 1200, 1440, 2160, 2880];
+  // Firmware 0.8.23: the position frame's last 3 bits, the GPS's ephemeris (orbit data) check after
+  // a fix since the last position frame (the worst, else the newest). 0 in frames from older firmware
+  const EPH = ["no check", "complete at the fix", "refreshed within 10 s", "refreshed within 30 s",
+    "refreshed in over 30 s", "incomplete at the limit", "cut short", "GPS gave no report"];
 
   function bits(bytes) {
     let v = 0n;
@@ -100,6 +104,8 @@
       f.act_median = b.take(3); f.act_max = b.take(3);
       f.mortality = MORT[b.take(2)];
       f.still_min_at_least = STILL_MIN[b.take(4)];
+      f.eph = b.take(3);                   // 0.8.23
+      f.ephemeris = EPH[f.eph];
     } else if (kind === 1) {
       f = { type: "acc", hour_end: when2(b) };
       const lo = [0, 1, 2, 3].map(() => noneIf(b.take(5), 31, v => v * 6 - 90));
