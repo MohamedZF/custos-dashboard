@@ -870,7 +870,7 @@
     const stations = new Set(F.map(f => f.station).filter(Boolean)).size;
     const silent = last ? (Date.now() / 1000 - rxTime(last)) / 60 : 1e9;
     const k = [], ka = [];   // k: the tag's own state; ka: the animal (position, GPS, activity)
-    ka.push(kpi('Last frame', last ? liveAgo(rxTime(last)) : '–', '', last ? `<span class="lx-chip ty-${esc(TYPE[last.type] ? last.type : 'other')}">${esc(dreqOf(last) ? 'Health + downlink' : TYPE[last.type] || 'unknown')}</span>${last.recovered ? ' (recovered)' : ''} · seq ${esc(last.seq)}` : 'No frames yet',
+    ka.push(kpi('Last frame', last ? liveAgo(rxTime(last)) : '–', '', last ? `<span class="lx-chip ty-${esc(TYPE[last.type] ? last.type : 'other')}">${esc(dreqOf(last) ? 'Health + downlink' : TYPE[last.type] || 'unknown')}</span>${last.recovered ? ` resent · first sent ${last.timeKnown ? esc(sast(last.time).slice(5)) : 'at a time not known'}` : ''} · seq ${esc(last.seq)}` : 'No frames yet',
       !last ? 'bad' : silent > 45 ? 'bad' : silent > 20 ? 'warn' : 'ok', 'a frame is due every 15 min; so-so after 20 min, sad after 45', last ? lastFrameGauge(silent) : ''));
     const pmv = h ? h.d.supply_mv : p ? p.d.battery_mv : null, pAt = h ? h.time : p ? p.time : null;
     let gpsLeft = null, repTile = '';     // GPS life without sun (Supply tile); reporting left once GPS is off
@@ -1472,19 +1472,29 @@
       if (!by.has(e)) by.set(e, []);
       by.get(e).push(f);
     }
+    // A resend also gets its own row at the time it arrived, pointing back to the slot it belongs to
+    // (it may be days back, outside this period), so the newest rows match the Last frame tile
+    for (const f of all) if (f.recovered && rxTime(f) >= from) starts.push({ ...f, time: rxTime(f), resendOf: f });
     const gaps = delivery(F).gaps;
     const lostAt = e => gaps.some(g => rxTime(g.from) < e - 20 && rxTime(g.to) > e - 20);
     const first = Math.ceil(from / SLOT_S) * SLOT_S, last = Math.floor((now - 60) / SLOT_S) * SLOT_S;
     const rows = []; let nOk = 0, nRec = 0, nLost = 0;
     starts.sort((a, b) => b.time - a.time);
+    const resendRow = f => {
+      const o = f.resendOf, oe = o.timeKnown ? endOf(o.time) : null;
+      const where = oe === null ? 'its first sent time is not known (a position frame without a fix)' : `it belongs in the ${sast(oe - SLOT_S)}\u2013${sast(oe).slice(11)} slot, shown there as recovered`;
+      rows.push(`<tr class="st-rec"><td style="white-space:nowrap">${esc(sast(f.time))}</td><td>Resend</td><td><span class="lx-chip ty-${esc(f.type)}">${esc(TYPE[f.type] || 'Other')}</span> <span class="lx-muted">#${esc(f.seq)}</span></td><td class="slot-st">Resent copy</td><td>${esc(`A copy of an earlier frame sent again: ${where}`)}</td></tr>`);
+    };
     let si = 0;
-    while (si < starts.length && starts[si].time > last) si++;     // in the slot still running: not shown yet
+    // in the slot still running: not shown yet, except resends (the Last frame tile already shows them)
+    for (; si < starts.length && starts[si].time > last; si++) if (starts[si].resendOf) resendRow(starts[si]);
     for (let e = last; e >= first + SLOT_S; e -= SLOT_S) {
       const start = e - SLOT_S, L = slotLetter(start), fs = by.get(e) || [];
       const cyc = fs, su = [];
       let restarted = false;
       for (; si < starts.length && starts[si].time >= start; si++) {
         const f = starts[si], mo = f.type === 'mortality', tf = f.type === 'test';
+        if (f.resendOf) { resendRow(f); continue; }
         if (!mo && !tf) restarted = true;
         if (slotFilter === 'gaps' && !mo) continue;
         rows.push(`<tr class="st-unsched"><td style="white-space:nowrap">${esc(sast(f.time))}</td><td>${mo ? 'Spare slot' : 'Not scheduled'}</td><td><span class="lx-chip ty-${mo ? 'mortality' : tf ? 'test' : 'start-up'}">${esc(TYPE[f.type] || 'Start-up')}</span> <span class="lx-muted">#${esc(f.seq)}</span></td><td class="slot-st">${mo ? 'No movement for a long time: sent in a spare slot, outside the schedule' : f.type === 'test' ? 'Test frame (from the app\'s Test button, outside the slots)' : 'Start-up frame (sent after a restart, outside the slots)'}</td><td>${geoText(esc(summary(f)))}</td></tr>`);
