@@ -1460,6 +1460,14 @@
     const hour = fr && fr[h] ? String(fr[h]).toUpperCase() : 'PAPH';
     return hour[q] || 'P';
   }
+  // Why a slot holds a position frame where something else was scheduled: right after a restart the tag
+  // sends its first position straight away; before firmware 0.8.3 the old recovery mode sent positions
+  function posInstead(f, L) {
+    const fw = fwAt(f.time);
+    if (fw && fw < verNum('0.8.3')) return 'a position instead: the old recovery mode, before firmware 0.8.3';
+    if (all.some(s => s.type === 'start-up' && s.time <= f.time + 60 && f.time - s.time < SLOT_S)) return 'a position instead: the first one after the restart';
+    return `a position instead of the scheduled ${(SLOT_NAMES[L] || 'frame').toLowerCase()}`;
+  }
   function renderSlots(F) {
     const now = Date.now() / 1000, from = now - RANGES[range] * 3600;
     const endOf = t => Math.round((t + 20) / SLOT_S) * SLOT_S;
@@ -1510,7 +1518,7 @@
         const name = dreqOf(f) ? 'Health + downlink' : TYPE[f.type] || 'Other';
         return `<span class="lx-chip ty-${esc(f.type)}">${esc(name)}</span> <span class="lx-muted">#${esc(f.seq)}</span>`;
       }).join(' ');
-      const other = cyc.length && cyc[0].type !== { P: 'position', A: 'acc', H: 'health', D: 'health' }[L] ? (cyc[0].type === 'position' ? ' <span class="lx-muted">(a position instead: the old recovery mode, before firmware 0.8.3)</span>' : '') : '';
+      const other = cyc.length && cyc[0].type !== { P: 'position', A: 'acc', H: 'health', D: 'health' }[L] ? (cyc[0].type === 'position' ? ` <span class="lx-muted">(${esc(posInstead(cyc[0], L))})</span>` : '') : '';
       const det = [...cyc, ...su].map(f => (dreqOf(f) ? dreqText(dreqOf(f)) + ' · ' : '') + summary(f)).join(' | ');
       rows.push(`<tr class="${cls}"><td style="white-space:nowrap">${esc(sast(start))}–${esc(sast(e).slice(11))}</td><td>${esc(SLOT_NAMES[L] || L)}</td><td>${sent || '–'}${other}</td><td class="slot-st">${esc(st)}</td><td>${geoText(esc(det || ''))}</td></tr>`);
       if (rows.length >= 400) break;
