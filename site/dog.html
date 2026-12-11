@@ -23,6 +23,7 @@
 #dash-root .dg-art svg { width: 280px; height: auto; display: block; }
 #dash-root .dg-art figcaption { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); text-align: center; }
 #dash-root .dg-art figcaption b { color: var(--color-fg); }
+#dash-root .dg-meta b { color: var(--color-fg); font-weight: 600; }
 #dash-root .dg-lead { margin: 0; color: var(--color-fg-muted); font-size: var(--cds-font-size-body); line-height: 1.5; max-width: 50rem; }
 #dash-root .dg-meta { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); margin-top: 8px; }
 #dash-root .dg-card { padding: 20px; background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 12px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
@@ -94,7 +95,7 @@
         <button type="button" data-r="24">24 h</button><button type="button" data-r="72">3 days</button><button type="button" data-r="168">7 days</button><button type="button" data-r="720">30 days</button>
       </div>
     </div>
-    <p class="dg-note">The dog icon is the newest fix from either tag. Dots are earlier fixes, coloured by the tag that took them and faded the older they are; the thin line joins them in time order. Click a dot for its time, tag, accuracy and time to fix.</p>
+    <p class="dg-note">The dog icon is the newest fix from either tag. In the bush frames can arrive sporadically: the line at the top says when data last came in. Dots are earlier fixes, coloured by the tag that took them and faded the older they are; the thin line joins them in time order. Click a dot for its time, tag, accuracy and time to fix.</p>
     <div class="dg-map" id="map" role="region" aria-label="Map of the dog's positions"></div>
     <div class="dg-legend" id="legend"></div>
   </section>
@@ -191,12 +192,21 @@
     if (changed || force) render(); else status();
   }
 
+  // When data last came in from the dog: the newest frame from either tag (in the bush frames can be
+  // sporadic, so this says when the dog was last heard, not when the page was refreshed).
+  let lastHeard = null, artAct = null;
   function status() {
-    const gens = Object.values(tags).map(t => Date.parse(t.meta && t.meta.generatedAt)).filter(isFinite);
-    if (!gens.length) return;
-    const mins = Math.round((Date.now() - Math.max(...gens)) / 60000);
-    $('updated').parentElement.classList.toggle('is-stale', mins > 60);
-    $('updated').textContent = `Data updated ${mins < 1 ? 'just now' : mins < 60 ? mins + ' min ago' : Math.floor(mins / 60) + ' h ago'} · checked every 5 minutes`;
+    const lasts = DOG.map(t => tags[t.id] && tags[t.id].frames.length ? { t: tags[t.id].frames[tags[t.id].frames.length - 1].time, tag: t } : null).filter(Boolean);
+    lastHeard = lasts.length ? lasts.reduce((a, b) => (b.t > a.t ? b : a)) : null;
+    tickTimes();
+  }
+  function tickTimes() {
+    if (lastHeard) {
+      const mins = (Date.now() / 1000 - lastHeard.t) / 60;
+      $('updated').parentElement.classList.toggle('is-stale', mins > 30);
+      $('updated').innerHTML = `Last data from the dog: <b>${esc(sast(lastHeard.t).slice(11))} SAST</b>, ${esc(ago(lastHeard.t))} (${esc(lastHeard.tag.short)})`;
+    } else if (Object.keys(tags).length) $('updated').textContent = 'No data from the dog yet';
+    if (artAct) $('dog-art-ago').textContent = ago(artAct.t);
   }
 
   function render() {
@@ -267,7 +277,8 @@
     const lvl = act ? actLevel(act.v) : null, pose = lvl ? ART_FOR[lvl] : 'low';
     const artEl = $('dog-art-img');
     if (artEl.dataset.pose !== pose) { artEl.dataset.pose = pose; artEl.innerHTML = DOG_ART[pose].replace('<svg ', `<svg role="img" aria-label="${ART_ALT[pose]}" `); }
-    $('dog-art-cap').innerHTML = act ? `Now: <b>${esc(old ? 'movement value ' + act.v : lvl === 'No movement' ? 'no movement' : lvl.toLowerCase() + ' movement')}</b> · 15 min to ${esc(sast(act.t).slice(11))}` : 'No movement data yet';
+    artAct = act;
+    $('dog-art-cap').innerHTML = act ? `Last movement reading: <b>${esc(old ? 'value ' + act.v : lvl === 'No movement' ? 'no movement' : lvl.toLowerCase())}</b><br>${esc(sast(act.t - 900).slice(11))}–${esc(sast(act.t).slice(11))} SAST · <span id="dog-art-ago">${esc(ago(act.t))}</span>` : 'No movement data yet';
     $('dog-tiles').innerHTML = [
       tile('Position', nf ? esc(ago(nf.time)) : 'No fix yet', nf ? `<a class="dg-geo" href="#map" data-ll="${nf.d.position[0]},${nf.d.position[1]}">${nf.d.position[0].toFixed(5)}, ${nf.d.position[1].toFixed(5)}</a> · ${esc(nf.tag.short)}${typeof nf.acc === 'number' ? ` · ±${nf.acc} m` : ''}` : '', ageH === null || ageH > 12 ? 'dg-bad' : ageH > 2 ? 'dg-warn' : ''),
       tile('Movement', act ? esc(old ? `value ${act.v}` : actLevel(act.v)) : '–', act ? `${old ? 'old scale' : 'movement ' + esc(ACT_MG[act.v])} · 15 min to ${esc(sast(act.t).slice(11))} · ${esc(act.f.tag.short)}` : 'no activity value yet', act && !old && act.v === 0 ? 'dg-warn' : ''),
@@ -313,7 +324,7 @@
     map.flyTo([la, lo], 17, { duration: 0.6 }); if (dogMarker) dogMarker.openPopup();
   });
   setInterval(load, REFRESH_MS);
-  setInterval(() => { if (Object.keys(tags).length) { status(); } }, 60 * 1000);
+  setInterval(tickTimes, 30 * 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
   load();
 })();
