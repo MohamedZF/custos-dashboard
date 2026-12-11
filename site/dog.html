@@ -26,6 +26,10 @@
 #dash-root .dg-art svg > ellipse:first-child, #dash-root .dg-art svg text { display: none; }
 #dash-root .dg-art figcaption { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); text-align: center; }
 #dash-root .dg-art figcaption b { color: var(--color-fg); }
+#dash-root .dg-art figcaption > div + div { margin-top: 6px; }
+#dash-root .dg-cap-status { display: flex; justify-content: center; }
+#dash-root .dg-cap-status .lx-status { align-items: flex-start; text-align: center; }
+#dash-root .dg-cap-status .lx-status i { margin-top: 5px; }
 #dash-root .dg-meta b { color: var(--color-fg); font-weight: 600; }
 #dash-root .dg-code { display: inline-block; vertical-align: middle; margin-left: 10px; padding: 3px 10px; border: 1px solid var(--color-border-line); border-radius: 6px; font-family: var(--font-anthropic-sans); font-size: 1rem; font-weight: 600; letter-spacing: .06em; color: var(--color-fg); background: var(--color-panel); white-space: nowrap; }
 #dash-root .dg-lead { margin: 0; color: var(--color-fg-muted); font-size: var(--cds-font-size-body); line-height: 1.5; max-width: 50rem; }
@@ -91,9 +95,9 @@
         <h1>African wild dog <span class="dg-code" title="The dog's official code">LP–BF–12M</span></h1>
         <p class="dg-lead">Dog <b>LP–BF–12M</b>, wearing two tags: <b>Custos V12.2</b> (3B4B171) and <b>Custos V12.5</b> (3B4D86A). Their GPS searches are set off from each other, so together they give a position about every 15 minutes. Everything on this page combines the two tags as one animal, from when they went on the dog: <b>11 Dec 2026, 07:00 SAST</b>. Earlier data from the tags is left out here.</p>
       </div>
-      <figure class="dg-art" id="dog-art" aria-live="polite"><div id="dog-art-img"></div><figcaption id="dog-art-cap">–</figcaption></figure>
+      <figure class="dg-art" id="dog-art" aria-live="polite"><div id="dog-art-img"></div><figcaption><div id="dog-art-cap">–</div><div id="dog-pos-cap"></div><div class="dg-cap-status"><span class="lx-status"><i></i><span id="updated">Loading…</span></span></div></figcaption></figure>
     </div>
-    <div class="dg-meta"><span class="lx-status"><i></i><span id="updated">Loading…</span></span><button type="button" class="lx-link-btn" data-lock-now>Lock</button></div>
+    <div class="dg-meta"><button type="button" class="lx-link-btn" data-lock-now>Lock</button></div>
   </header>
 
   <section class="dg-card" aria-labelledby="map-h">
@@ -222,7 +226,7 @@
 
   // When data last came in from the dog: the newest frame from either tag (in the bush frames can be
   // sporadic, so this says when the dog was last heard, not when the page was refreshed).
-  let lastHeard = null, artAct = null;
+  let lastHeard = null, artAct = null, artFix = null;
   function status() {
     const lasts = DOG.map(t => tags[t.id] && tags[t.id].frames.length ? { t: tags[t.id].frames[tags[t.id].frames.length - 1].time, tag: t } : null).filter(Boolean);
     lastHeard = lasts.length ? lasts.reduce((a, b) => (b.t > a.t ? b : a)) : null;
@@ -232,9 +236,10 @@
     if (lastHeard) {
       const mins = (Date.now() / 1000 - lastHeard.t) / 60;
       $('updated').parentElement.classList.toggle('is-stale', mins > 30);
-      $('updated').innerHTML = `Last data from the dog: <b>${esc(sast(lastHeard.t).slice(11))} SAST</b>, ${esc(ago(lastHeard.t))} (${esc(lastHeard.tag.short)})`;
+      $('updated').innerHTML = `Last data from the dog: <b>${esc(sast(lastHeard.t).slice(11))} SAST</b><br>${esc(ago(lastHeard.t))} · ${esc(lastHeard.tag.short)}`;
     } else if (Object.keys(tags).length) $('updated').textContent = 'No data from the dog yet';
     if (artAct) $('dog-art-ago').textContent = ago(artAct.t);
+    if (artFix) $('dog-pos-ago').textContent = ago(artFix.time);
   }
 
   function render() {
@@ -329,6 +334,8 @@
     if (artEl.dataset.pose !== pose) { artEl.dataset.pose = pose; artEl.innerHTML = DOG_ART[pose].replace('<svg ', `<svg role="img" aria-label="${ART_ALT[pose]}" `); }
     artAct = act;
     $('dog-art-cap').innerHTML = act ? `Last movement reading: <b>${esc(old ? 'value ' + act.v : lvl === 'Resting' ? 'resting' : lvl.toLowerCase() + ' movement')}</b><br>${esc(sast(act.t - 900).slice(11))}–${esc(sast(act.t).slice(11))} SAST · <span id="dog-art-ago">${esc(ago(act.t))}</span>` : 'No movement data yet';
+    artFix = nf || null;
+    $('dog-pos-cap').innerHTML = nf ? `Last position reading: <b>${esc(sast(nf.time).slice(11))} SAST</b><br><span id="dog-pos-ago">${esc(ago(nf.time))}</span> · ${esc(nf.tag.short)}${typeof nf.acc === 'number' ? ` · ±${nf.acc} m` : ''}` : 'No position reading yet';
     $('dog-tiles').innerHTML = [
       tile('Position', nf ? esc(ago(nf.time)) : 'No fix yet', nf ? `<a class="dg-geo" href="#map" data-ll="${nf.d.position[0]},${nf.d.position[1]}">${nf.d.position[0].toFixed(5)}, ${nf.d.position[1].toFixed(5)}</a> · ${esc(nf.tag.short)}${typeof nf.acc === 'number' ? ` · ±${nf.acc} m` : ''}` : '', ageH === null || ageH > 12 ? 'dg-bad' : ageH > 2 ? 'dg-warn' : ''),
       tile('Movement', act ? esc(old ? `value ${act.v}` : actLevel(act.v)) : '–', act ? `${old ? 'old scale' : 'movement ' + esc(ACT_MG[act.v])} · 15 min to ${esc(sast(act.t).slice(11))} · ${esc(act.f.tag.short)}` : 'no activity value yet', ''),
