@@ -103,7 +103,7 @@
     <div class="dg-map" id="map" role="region" aria-label="Map of the dog's positions"></div>
     <div class="dg-legend" id="legend"></div>
     <div class="dg-tiles" id="move-tiles" aria-label="How far the dog moved"></div>
-    <p class="dg-note"><b>Distances are approximate (≈):</b> they are straight lines between fixes about 15 minutes apart, and dogs don't travel in straight lines, so the real distance is longer. A fix can be off by several metres even when the dog lies still, so moves under 20 m count as no move. <i>Area covered</i> is the outline around all fixes in the period (the smallest shape that holds them).</p>
+    <p class="dg-note"><b>Distances are approximate (≈):</b> they are straight lines between fixes about 15 minutes apart, and dogs don't travel in straight lines, so the real distance is longer. A fix can be off by several metres even when the dog lies still, so a change under 20 m counts as staying in the <b>same spot</b> (the dog can still be moving about there: see the movement reading). <i>Area covered</i> is the outline around all fixes in the period (the smallest shape that holds them).</p>
   </section>
 
   <section class="dg-card" aria-labelledby="now-h">
@@ -286,7 +286,7 @@
       const mv = newest.move, a = mv.prev.d.position, b = newest.d.position;
       L.polyline([a, b], { color: '#ffb547', weight: 4, opacity: 0.95, interactive: false }).addTo(layer);
       L.tooltip({ permanent: true, direction: 'center', className: 'dg-seglabel', interactive: false })
-        .setLatLng([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]).setContent(`${moved(mv.m) ? fmtDist(mv.m) : 'no move'} in ${fmtMin(mv.s)}`).addTo(layer);
+        .setLatLng([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]).setContent(moved(mv.m) ? `${fmtDist(mv.m)} in ${fmtMin(mv.s)}` : `same spot · ${fmtMin(mv.s)}`).addTo(layer);
     }
     if (newest) {
       dogMarker = L.marker(newest.d.position, { icon: L.divIcon({ className: '', html: `<div class="dg-dog" title="The dog: newest fix (${ART_ALT[pose].replace('The dog ', '')})">${DOG_ICON(pose)}</div>`, iconSize: [0, 0] }), zIndexOffset: 1000, title: 'The dog, newest fix' })
@@ -299,7 +299,7 @@
     }
     setTimeout(() => map.invalidateSize(), 0);
   }
-  const popup = f => `${esc(sast(f.time))} SAST · ${esc(ago(f.time))}<br>${esc(f.tag.short)} (${esc(f.tag.name)}) · ${esc(FIXSHORT[f.d.fix] || f.d.fix)}${typeof f.acc === 'number' ? ` · ±${f.acc} m` : ''}${f.d.ttf_s !== undefined ? ` · fix in ${f.d.ttf_s} s` : ''}<br>${f.d.position[0].toFixed(5)}, ${f.d.position[1].toFixed(5)}${f.move ? `<br>From the previous fix: ${moved(f.move.m) ? `${fmtDist(f.move.m)} in ${fmtMin(f.move.s)} (${(f.move.m / f.move.s * 3.6).toFixed(1)} km/h)` : `no move (${Math.round(f.move.m)} m in ${fmtMin(f.move.s)})`}` : ''}`;
+  const popup = f => `${esc(sast(f.time))} SAST · ${esc(ago(f.time))}<br>${esc(f.tag.short)} (${esc(f.tag.name)}) · ${esc(FIXSHORT[f.d.fix] || f.d.fix)}${typeof f.acc === 'number' ? ` · ±${f.acc} m` : ''}${f.d.ttf_s !== undefined ? ` · fix in ${f.d.ttf_s} s` : ''}<br>${f.d.position[0].toFixed(5)}, ${f.d.position[1].toFixed(5)}${f.move ? `<br>From the previous fix: ${moved(f.move.m) ? `${fmtDist(f.move.m)} in ${fmtMin(f.move.s)} (${(f.move.m / f.move.s * 3.6).toFixed(1)} km/h)` : `same spot (${Math.round(f.move.m)} m in ${fmtMin(f.move.s)})`}` : ''}`;
 
   // Newest movement value from either tag (activity frames carry four 15-minute cycles)
   function newestAct(all) {
@@ -343,8 +343,8 @@
     const area = areaKm2(hull(inRange.map(f => f.d.position)));
     const PER = { 24: '24 h', 72: '3 days', 168: '7 days', 720: '30 days' }[hours];
     $('move-tiles').innerHTML = [
-      tile('Last move', mv ? (moved(mv.m) ? esc(fmtDist(mv.m)) : 'No move') : '–', mv ? `${esc(sast(mv.prev.time).slice(11))} → ${esc(sast(nf.time).slice(11))} SAST · ${esc(fmtMin(mv.s))}${moved(mv.m) ? ` · ${(mv.m / mv.s * 3.6).toFixed(1)} km/h` : ''}` : 'needs two fixes'),
-      tile('Last hour', esc(fmtDist(sumSince(nowS - 3600))), 'distance between fixes'),
+      tile('Last move', mv ? (moved(mv.m) ? esc(fmtDist(mv.m)) : 'Same spot') : '–', mv ? `${moved(mv.m) ? '' : 'under 20 m · '}${esc(sast(mv.prev.time).slice(11))} → ${esc(sast(nf.time).slice(11))} SAST · ${esc(fmtMin(mv.s))}${moved(mv.m) ? ` · ${(mv.m / mv.s * 3.6).toFixed(1)} km/h` : ''}` : 'needs two fixes'),
+      tile('Last hour', sumSince(nowS - 3600) ? esc(fmtDist(sumSince(nowS - 3600))) : 'Same spot', sumSince(nowS - 3600) ? 'distance between fixes' : 'moved under 20 m between fixes'),
       tile('Today', esc(fmtDist(sumSince(midnight))), 'since 00:00 SAST'),
       tile(`Past ${PER}`, segs.length ? esc(fmtDist(segs.reduce((a, f) => a + moved(f.move.m), 0))) : '–', `${inRange.length} fixes`),
       tile('Start to now', inRange.length > 1 ? esc(fmtDist(distM(inRange[0].d.position, inRange[inRange.length - 1].d.position))) : '–', inRange.length > 1 ? `straight line since ${esc(sast(inRange[0].time).slice(5))}` : ''),
