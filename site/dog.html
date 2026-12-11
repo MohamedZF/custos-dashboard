@@ -281,12 +281,10 @@
       L.circleMarker(f.d.position, { radius: 5.5, color: '#fff', weight: 1.2, fillColor: f.tag.color, fillOpacity: 0.95 - age * 0.7, opacity: 0.9 - age * 0.6 })
         .bindPopup(popup(f)).addTo(layer);
     });
-    // the last move: from the fix before the newest one to the dog, thicker, with its distance and time
+    // the last move: from the fix before the newest one to the dog, drawn thicker (its distance is in the Last move tile)
     if (newest && newest.move) {
       const mv = newest.move, a = mv.prev.d.position, b = newest.d.position;
       L.polyline([a, b], { color: '#ffb547', weight: 4, opacity: 0.95, interactive: false }).addTo(layer);
-      L.tooltip({ permanent: true, direction: 'center', className: 'dg-seglabel', interactive: false })
-        .setLatLng([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]).setContent(moved(mv.m) ? `${fmtDist(mv.m)} in ${fmtMin(mv.s)}` : `same spot · ${fmtMin(mv.s)}`).addTo(layer);
     }
     if (newest) {
       dogMarker = L.marker(newest.d.position, { icon: L.divIcon({ className: '', html: `<div class="dg-dog" title="The dog: newest fix (${ART_ALT[pose].replace('The dog ', '')})">${DOG_ICON(pose)}</div>`, iconSize: [0, 0] }), zIndexOffset: 1000, title: 'The dog, newest fix' })
