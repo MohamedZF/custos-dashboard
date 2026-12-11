@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Dog · Custos tags</title>
+<meta name="description" content="One African wild dog wearing two Custos V12 tags: combined positions and tag status.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@400&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<link rel="stylesheet" href="common.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="lock.js"></script>
+<script src="custos-frames.js"></script>
+<style>
+#dash-root .dg { display: flex; flex-direction: column; gap: var(--cds-gap-lg); }
+#dash-root .dg h1 { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: 0 0 6px; }
+#dash-root .dg-lead { margin: 0; color: var(--color-fg-muted); font-size: var(--cds-font-size-body); line-height: 1.5; max-width: 50rem; }
+#dash-root .dg-meta { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); margin-top: 8px; }
+#dash-root .dg-card { padding: 20px; background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 12px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+#dash-root .dg-card h2 { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: 1.45rem; margin: 0; }
+#dash-root .dg-note { margin: 0; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); line-height: 1.5; }
+#dash-root .dg-top { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
+#dash-root .dg-range { display: inline-flex; border: 1px solid var(--color-border-line); border-radius: 8px; overflow: hidden; }
+#dash-root .dg-range button { all: unset; cursor: pointer; padding: 7px 12px; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+#dash-root .dg-range button[aria-pressed=true] { background: var(--color-fg); color: var(--color-bg); font-weight: 600; }
+#dash-root .dg-range button:focus-visible { outline: 2px solid var(--s1); outline-offset: -2px; }
+#dash-root .dg-map { height: 520px; border: 1px solid var(--color-border-line); border-radius: 8px; overflow: hidden; background: var(--color-bg); }
+#dash-root .dg-map .leaflet-container { font-family: inherit; }
+#dash-root .dg-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); align-items: center; }
+#dash-root .dg-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+#dash-root .dg-dog { width: 44px; height: 44px; border-radius: 50%; background: #f6f1e7; border: 2px solid #1e2321; box-shadow: 0 2px 8px rgba(0,0,0,.45); display: grid; place-items: center; transform: translate(-50%, -50%); position: relative; }
+#dash-root .dg-dog::after { content: ''; position: absolute; inset: -8px; border-radius: 50%; border: 2px solid var(--color-warn); animation: dg-pulse 2s ease-out infinite; }
+@keyframes dg-pulse { 0% { opacity: .9; transform: scale(.75); } 100% { opacity: 0; transform: scale(1.25); } }
+@media (prefers-reduced-motion: reduce) { #dash-root .dg-dog::after { animation: none; opacity: .6; } }
+#dash-root .dg-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); gap: var(--cds-gap-md); }
+#dash-root .dg-tile { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border: 1px solid var(--color-border-line); border-radius: 10px; background: var(--color-bg); min-width: 0; }
+#dash-root .dg-tile .k { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+#dash-root .dg-tile .v { font-family: var(--font-anthropic-serif); font-size: 1.6rem; line-height: 1.15; }
+#dash-root .dg-tile .v small { font-size: .6em; color: var(--color-fg-muted); margin-left: 2px; }
+#dash-root .dg-tile .s { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); line-height: 1.45; }
+#dash-root .dg-ok { color: var(--color-ok); } #dash-root .dg-warn { color: var(--color-warn); } #dash-root .dg-bad { color: var(--color-bad); }
+#dash-root .dg-tags { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: var(--cds-gap-md); }
+#dash-root .dg-taghead { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+#dash-root .dg-taghead span { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+#dash-root .dg-sw { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; }
+#dash-root .dg-tags .dg-tiles { grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr)); }
+#dash-root .dg-open { align-self: flex-start; font-weight: 600; font-size: var(--cds-font-size-body); padding: 8px 14px; border-radius: 6px; background: var(--color-fg); color: var(--color-bg); text-decoration: none; }
+#dash-root a.dg-geo { color: inherit; text-decoration: underline dotted; text-underline-offset: 2px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="dash-root">
+
+<main id="lock" class="lx-lock">
+  <form id="lock-form" class="lx-lock-card" autocomplete="on">
+    <p class="lx-lock-eyebrow">Custos tags</p>
+    <h1>Dog</h1>
+    <p class="lx-lock-lead">These dashboards are password protected. Enter the password to see the dog.</p>
+    <input type="text" name="username" value="custos-dashboard" autocomplete="username" hidden>
+    <label for="lock-password">Password</label>
+    <input id="lock-password" name="password" type="password" autocomplete="current-password" required>
+    <label class="lx-lock-remember"><input id="lock-remember" type="checkbox"> Remember on this device</label>
+    <button id="lock-submit" type="submit">Unlock</button>
+    <p id="lock-error" class="lx-lock-error" role="alert" hidden></p>
+  </form>
+</main>
+
+<div class="dg" id="dog" hidden>
+  <header>
+    <nav class="hm-tabs" aria-label="Sections"><a href="./">Tags</a><a href="compare.html">Compare</a><a href="dog.html" aria-current="page">Dog</a></nav>
+    <h1>African wild dog</h1>
+    <p class="dg-lead">One dog wearing two tags: <b>Custos V12.2</b> (3B4B171) and <b>Custos V12.5</b> (3B4D86A). Their GPS searches are set off from each other, so together they give a position about every 15 minutes. Everything on this page combines the two tags as one animal.</p>
+    <div class="dg-meta"><span class="lx-status"><i></i><span id="updated">Loading…</span></span><button type="button" class="lx-link-btn" data-lock-now>Lock</button></div>
+  </header>
+
+  <section class="dg-card" aria-labelledby="map-h">
+    <div class="dg-top">
+      <h2 id="map-h">Where the dog is</h2>
+      <div class="dg-range" role="group" aria-label="Time range">
+        <button type="button" data-r="24">24 h</button><button type="button" data-r="72">3 days</button><button type="button" data-r="168">7 days</button><button type="button" data-r="720">30 days</button>
+      </div>
+    </div>
+    <p class="dg-note">The dog icon is the newest fix from either tag. Dots are earlier fixes, coloured by the tag that took them and faded the older they are; the thin line joins them in time order. Click a dot for its time, tag, accuracy and time to fix.</p>
+    <div class="dg-map" id="map" role="region" aria-label="Map of the dog's positions"></div>
+    <div class="dg-legend" id="legend"></div>
+  </section>
+
+  <section class="dg-card" aria-labelledby="now-h">
+    <h2 id="now-h">The dog now</h2>
+    <div class="dg-tiles" id="dog-tiles"></div>
+  </section>
+
+  <section class="dg-tags" id="tag-cards" aria-label="The two tags"></section>
+
+  <footer>Data from the Sigfox backend, updated by a GitHub Actions job every 5 minutes; this page checks again every 5 minutes. Times are SAST.</footer>
+</div>
+
+</div>
+<script>
+(() => {
+  const DOG = [
+    { id: '3B4B171', name: 'Custos V12.2', short: 'Tag 2', color: '#4f8ff7' },
+    { id: '3B4D86A', name: 'Custos V12.5', short: 'Tag 5', color: '#e0a23a' },
+  ];
+  const REFRESH_MS = 5 * 60 * 1000;
+  const CF = window.CustosFrames;
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const sast = t => new Date(t * 1000 + 2 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
+  const ago = t => { const m = Math.max(0, Math.round((Date.now() / 1000 - t) / 60)); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 48 * 60 ? `${Math.floor(m / 60)} h ${m % 60} min ago` : `${Math.floor(m / 1440)} days ago`; };
+  const fmtGap = min => min < 60 ? `${Math.round(min)} min` : `${(min / 60).toFixed(1)} h`;
+  const median = a => { const v = a.filter(x => x !== null && x !== undefined && isFinite(x)).sort((x, y) => x - y); if (!v.length) return null; const m = v.length >> 1; return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
+  const LEVELS = ['full', 'no_sd', 'reduced', 'survival', 'hold'];
+  const TYPE = { position: 'Position', acc: 'Activity', health: 'Health', 'start-up': 'Start-up', mortality: 'No movement', test: 'Test' };
+  const FIXSHORT = { FIX: 'Fix', FIX_POOR: 'Poor fix', NO_FIX: 'No fix', NO_SKY: 'No sky' };
+  const ACT_MG = ['under 5 mg', '5–10 mg', '10–20 mg', '20–40 mg', '40–80 mg', '80–160 mg', '160–320 mg', '320 mg and up'];
+  const actLevel = v => v === 0 ? 'No movement' : v <= 2 ? 'Low' : v <= 4 ? 'Medium' : 'High';
+  const verNum = v => { const p = String(v || '').split('.').map(Number); return p.length === 3 && p.every(n => !isNaN(n)) ? p[0] * 1e6 + p[1] * 1e3 + p[2] : 0; };
+  // The dog icon: an African wild dog side on (round ears, patched coat, white tail tip)
+  const DOG_SVG = `<svg viewBox="0 0 64 48" width="34" height="26" aria-hidden="true">
+    <path d="M17 22 C11 22 8 28 6 33" fill="none" stroke="#2b2118" stroke-width="3.2" stroke-linecap="round"/>
+    <circle cx="6" cy="33.5" r="2.8" fill="#fff" stroke="#2b2118" stroke-width="1"/>
+    <rect x="18" y="27" width="3.4" height="15" rx="1.4" fill="#2b2118"/><rect x="23.5" y="27" width="3.4" height="15" rx="1.4" fill="#5a4630"/>
+    <rect x="37" y="27" width="3.4" height="15" rx="1.4" fill="#2b2118"/><rect x="42" y="27" width="3.4" height="15" rx="1.4" fill="#5a4630"/>
+    <ellipse cx="31" cy="23.5" rx="15" ry="7.5" fill="#2b2118"/>
+    <ellipse cx="26" cy="21.5" rx="5.5" ry="3.2" fill="#c8892b"/><ellipse cx="36.5" cy="26" rx="4.2" ry="2.4" fill="#e9dcc2"/><ellipse cx="20" cy="25.5" rx="3" ry="2" fill="#c8892b"/>
+    <path d="M41 21 L48 13 L53 16 L46 25 Z" fill="#2b2118"/>
+    <ellipse cx="52" cy="14" rx="6" ry="4.6" fill="#2b2118"/>
+    <path d="M55.5 12 L62.5 14.6 L62 16.4 L56 17.6 Z" fill="#2b2118"/>
+    <ellipse cx="49" cy="6.5" rx="3.2" ry="5" fill="#2b2118"/><ellipse cx="54.5" cy="7" rx="2.8" ry="4.6" fill="#2b2118"/>
+    <ellipse cx="49" cy="7" rx="1.4" ry="3" fill="#c8892b"/>
+  </svg>`;
+
+  let tags = {}, lastIvs = {}, bundles = {}, hours = 24, map = null, layer = null, fitted = false, dogMarker = null;
+  try { const r = Number(localStorage.getItem('custos-dog-range')); if ([24, 72, 168, 720].includes(r)) hours = r; } catch (e) {}
+
+  const ui = CustosLock.mount({
+    content: $('dog'),
+    getBundle: async () => { if (!bundles[DOG[0].id]) await load(); return bundles[DOG[0].id] || bundles[DOG[1].id]; },
+    onOpen: async () => { await load(true); },
+  });
+
+  // Frames of one tag, decoded; the accuracy table follows the firmware the tag reported at start-up
+  function prepare(tag, frames) {
+    const all = frames.map(f => {
+      let d = null;
+      try { if (f.data && f.data.length === 24) d = CF.decode(CF.hexToBytes(f.data), CF.layoutFor(tag.id, f.time)); } catch (e) {}
+      return { ...f, d, type: d ? d.type : 'unknown', tag };
+    }).sort((a, b) => a.time - b.time);
+    const fwAt = t => { for (let i = all.length - 1; i >= 0; i--) { const s = all[i]; if (s.type === 'start-up' && s.d && s.time <= t + 60) return verNum(s.d.version); } return 0; };
+    all.forEach(f => {
+      if (f.type === 'position' && f.d && CF.gpsAccFor(tag.id, f.time)) f.acc = (fwAt(f.time) >= verNum('0.8.17') ? CF.ACC_M2 : CF.ACC_M)[f.d.hdop];
+      f.isFix = !!(f.d && (f.type === 'position' || f.type === 'start-up') && (f.d.fix === 'FIX' || f.d.fix === 'FIX_POOR') && f.d.position);
+    });
+    return all;
+  }
+
+  async function load(force) {
+    let changed = false, any = false;
+    for (const t of DOG) {
+      let b;
+      try { b = await CustosLock.fetchBundle(`data/tag-${t.id}.enc.json`); } catch (e) { continue; }
+      any = true; bundles[t.id] = b;
+      if (!force && b.iv === lastIvs[t.id]) continue;
+      const p = await CustosLock.open(b);
+      if (!p) { ui.show(Object.keys(tags).length ? 'The password has changed. Enter the current password.' : null); return; }
+      tags[t.id] = { meta: p.meta, frames: prepare(t, p.frames || []) }; lastIvs[t.id] = b.iv; changed = true;
+    }
+    if (!any) { ui.show('The tag data could not be loaded. Try again in a few minutes.'); return; }
+    ui.hide();
+    if (changed || force) render(); else status();
+  }
+
+  function status() {
+    const gens = Object.values(tags).map(t => Date.parse(t.meta && t.meta.generatedAt)).filter(isFinite);
+    if (!gens.length) return;
+    const mins = Math.round((Date.now() - Math.max(...gens)) / 60000);
+    $('updated').parentElement.classList.toggle('is-stale', mins > 60);
+    $('updated').textContent = `Data updated ${mins < 1 ? 'just now' : mins < 60 ? mins + ' min ago' : Math.floor(mins / 60) + ' h ago'} · checked every 5 minutes`;
+  }
+
+  function render() {
+    status();
+    document.querySelectorAll('[data-r]').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.r) === hours)));
+    const cut = Date.now() / 1000 - hours * 3600;
+    const all = DOG.flatMap(t => tags[t.id] ? tags[t.id].frames : []).sort((a, b) => a.time - b.time);
+    const fixes = all.filter(f => f.isFix);
+    const inRange = fixes.filter(f => f.time >= cut);
+    drawMap(inRange, fixes[fixes.length - 1] || null);
+    // legend and spacing between fixes
+    const gaps = inRange.slice(1).map((f, i) => (f.time - inRange[i].time) / 60);
+    const per = DOG.map(t => `<span><i style="background:${t.color}"></i>${esc(t.short)} (${esc(t.name)}): ${inRange.filter(f => f.tag === t).length} fixes</span>`).join('');
+    $('legend').innerHTML = per + `<span>${inRange.length} fixes in this period${gaps.length ? ` · median ${fmtGap(median(gaps))} between fixes` : ''}</span>`;
+    renderDog(all, fixes, gaps);
+    $('tag-cards').innerHTML = DOG.map(t => tagCard(t, tags[t.id] ? tags[t.id].frames : [], cut)).join('');
+  }
+
+  function drawMap(pts, newest) {
+    if (typeof L === 'undefined') return;
+    if (!map) {
+      map = L.map('map', { zoomSnap: 0.5, scrollWheelZoom: false });
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(map);
+      layer = L.layerGroup().addTo(map);
+    }
+    layer.clearLayers();
+    const now = Date.now() / 1000, span = hours * 3600;
+    if (pts.length > 1) L.polyline(pts.map(f => f.d.position), { color: '#e9dcc2', weight: 1.5, opacity: 0.45, interactive: false }).addTo(layer);
+    pts.forEach(f => {
+      if (f === newest) return;
+      const age = Math.min(1, (now - f.time) / span);
+      L.circleMarker(f.d.position, { radius: 5, color: '#111', weight: 1, fillColor: f.tag.color, fillOpacity: 0.95 - age * 0.7, opacity: 0.9 - age * 0.6 })
+        .bindPopup(popup(f)).addTo(layer);
+    });
+    if (newest) {
+      dogMarker = L.marker(newest.d.position, { icon: L.divIcon({ className: '', html: `<div class="dg-dog" title="The dog: newest fix">${DOG_SVG}</div>`, iconSize: [0, 0] }), zIndexOffset: 1000, title: 'The dog, newest fix' })
+        .bindPopup('<b>The dog: newest fix</b><br>' + popup(newest)).addTo(layer);
+    }
+    if (!fitted) {
+      const b = pts.map(f => f.d.position); if (newest) b.push(newest.d.position);
+      if (b.length === 1) map.setView(b[0], 15); else if (b.length) map.fitBounds(b, { padding: [36, 36], maxZoom: 17 }); else map.setView([-29, 25], 5);
+      fitted = true;
+    }
+    setTimeout(() => map.invalidateSize(), 0);
+  }
+  const popup = f => `${esc(sast(f.time))} SAST · ${esc(ago(f.time))}<br>${esc(f.tag.short)} (${esc(f.tag.name)}) · ${esc(FIXSHORT[f.d.fix] || f.d.fix)}${typeof f.acc === 'number' ? ` · ±${f.acc} m` : ''}${f.d.ttf_s !== undefined ? ` · fix in ${f.d.ttf_s} s` : ''}<br>${f.d.position[0].toFixed(5)}, ${f.d.position[1].toFixed(5)}`;
+
+  // Newest movement value from either tag (activity frames carry four 15-minute cycles)
+  function newestAct(all) {
+    let act = null;
+    all.forEach(f => {
+      if (!f.d) return;
+      if (f.type === 'acc') f.d.act_median.forEach((a, i) => { const t = f.time - (3 - i) * 900; if (a !== null && (!act || t >= act.t)) act = { v: a, t, f }; });
+      else if (f.type === 'position' && f.d.act_median !== undefined && f.d.act_median !== null && (!act || f.time >= act.t)) act = { v: f.d.act_median, t: f.time, f };
+    });
+    return act;
+  }
+  const tile = (k, v, s, cls) => `<div class="dg-tile"><span class="k">${k}</span><span class="v${cls ? ' ' + cls : ''}">${v}</span><span class="s">${s || ''}</span></div>`;
+
+  function renderDog(all, fixes, gaps) {
+    const nf = fixes[fixes.length - 1], act = newestAct(all);
+    const day = Date.now() / 1000 - 86400, f24 = fixes.filter(f => f.time >= day);
+    const g24 = f24.slice(1).map((f, i) => (f.time - f24[i].time) / 60);
+    const ageH = nf ? (Date.now() / 1000 - nf.time) / 3600 : null;
+    const searches = all.filter(f => f.type === 'position' && f.d && f.time >= day);
+    const old = act && CF.actScaleFor(act.f.tag.id, act.f.time) === 1;
+    $('dog-tiles').innerHTML = [
+      tile('Position', nf ? esc(ago(nf.time)) : 'No fix yet', nf ? `<a class="dg-geo" href="#map" data-ll="${nf.d.position[0]},${nf.d.position[1]}">${nf.d.position[0].toFixed(5)}, ${nf.d.position[1].toFixed(5)}</a> · ${esc(nf.tag.short)}${typeof nf.acc === 'number' ? ` · ±${nf.acc} m` : ''}` : '', ageH === null || ageH > 12 ? 'dg-bad' : ageH > 2 ? 'dg-warn' : ''),
+      tile('Movement', act ? esc(old ? `value ${act.v}` : actLevel(act.v)) : '–', act ? `${old ? 'old scale' : 'movement ' + esc(ACT_MG[act.v])} · 15 min to ${esc(sast(act.t).slice(11))} · ${esc(act.f.tag.short)}` : 'no activity value yet', act && !old && act.v === 0 ? 'dg-warn' : ''),
+      tile('Fixes, last 24 h', `${f24.length}<small>of ${searches.length} searches</small>`, DOG.map(t => `${esc(t.short)}: ${f24.filter(f => f.tag === t).length}`).join(' · ')),
+      tile('Time between fixes', g24.length ? esc(fmtGap(median(g24))) : '–', g24.length ? `median over 24 h · longest gap ${esc(fmtGap(Math.max(...g24)))}` : 'needs two fixes in 24 h'),
+    ].join('');
+  }
+
+  function tagCard(t, fr, cut) {
+    if (!fr.length) return `<article class="dg-card"><div class="dg-taghead"><h2><span class="dg-sw" style="background:${t.color}"></span>${esc(t.short)}: ${esc(t.name)}</h2><span>Sigfox ${esc(t.id)}</span></div><p class="dg-note">No frames from this tag yet.</p></article>`;
+    const last = fr[fr.length - 1], lastOf = ty => [...fr].reverse().find(f => f.type === ty && f.d);
+    const h = lastOf('health'), ps = lastOf('position'), fix = [...fr].reverse().find(f => f.isFix);
+    const r = fr.filter(f => f.time >= cut);
+    let expected = r.length ? 1 : 0;
+    for (let i = 1; i < r.length; i++) expected += ((r[i].seq - r[i - 1].seq + 4096) % 4096) || 0;
+    const dpct = expected ? Math.min(1, r.length / expected) : null;
+    const rssi = median(r.map(f => f.rssi));
+    const silentMin = (Date.now() / 1000 - last.time) / 60;
+    const lv = h ? h.d.level : null;
+    const tiles = [
+      tile('Last frame', esc(ago(last.time)), `${esc(TYPE[last.type] || 'unknown')} · seq ${esc(last.seq)}`, silentMin > 45 ? 'dg-bad' : silentMin > 20 ? 'dg-warn' : ''),
+      tile('Supply', h ? `${(h.d.supply_mv / 1000).toFixed(2)}<small>V</small>` : '–', h ? `level ${esc(lv)} (${esc(LEVELS[lv] || '?')}) · ${esc(ago(h.time))}` : 'no health frame yet', lv === null ? '' : lv === 0 ? '' : lv === 1 ? 'dg-warn' : 'dg-bad'),
+      tile('Temperature', h ? `${esc(h.d.temp_c)}<small>°C</small>` : '–', h ? 'chip, from the health frame' : '', h && h.d.temp_c > 55 ? 'dg-bad' : h && h.d.temp_c > 45 ? 'dg-warn' : ''),
+      tile('GPS', ps ? esc(FIXSHORT[ps.d.fix] || ps.d.fix) : '–', ps ? `search at ${esc(sast(ps.time).slice(11))}` : 'no search yet', ps && ps.d.fix === 'NO_SKY' ? 'dg-bad' : ps && ps.d.fix === 'NO_FIX' ? 'dg-warn' : ''),
+      tile('Fix quality', fix && typeof fix.acc === 'number' ? `±${esc(fix.acc)}<small>m</small>` : '–', fix ? `fix in ${esc(fix.d.ttf_s)} s · ${esc(ago(fix.time))}` : 'no fix yet'),
+      tile('Delivery', dpct === null ? '–' : `${Math.round(dpct * 1000) / 10}<small>%</small>`, `${r.length} of ${expected} frames in this period`, dpct === null ? '' : dpct >= 0.9 ? '' : dpct >= 0.75 ? 'dg-warn' : 'dg-bad'),
+      tile('Signal', rssi === null ? '–' : `${Math.round(rssi)}<small>dBm</small>`, 'median in this period', rssi === null ? '' : rssi >= -125 ? '' : rssi >= -135 ? 'dg-warn' : 'dg-bad'),
+    ];
+    return `<article class="dg-card"><div class="dg-taghead"><h2><span class="dg-sw" style="background:${t.color}" aria-hidden="true"></span>${esc(t.short)}: ${esc(t.name)}</h2><span>Sigfox ${esc(t.id)}</span></div>
+      <div class="dg-tiles">${tiles.join('')}</div>
+      <a class="dg-open" href="tag2.html?id=${encodeURIComponent(t.id)}">Open the full dashboard →</a></article>`;
+  }
+
+  document.querySelectorAll('[data-r]').forEach(b => b.addEventListener('click', () => {
+    hours = Number(b.dataset.r); fitted = false; try { localStorage.setItem('custos-dog-range', hours); } catch (e) {}
+    if (Object.keys(tags).length) render();
+  }));
+  document.addEventListener('click', e => {
+    const a = e.target.closest && e.target.closest('a.dg-geo'); if (!a || !map) return;
+    e.preventDefault();
+    const [la, lo] = a.dataset.ll.split(',').map(Number);
+    $('map').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+    map.flyTo([la, lo], 17, { duration: 0.6 }); if (dogMarker) dogMarker.openPopup();
+  });
+  setInterval(load, REFRESH_MS);
+  setInterval(() => { if (Object.keys(tags).length) { status(); } }, 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+  load();
+})();
+</script>
+</body>
+</html>
