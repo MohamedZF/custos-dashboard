@@ -40,8 +40,8 @@
 #dash-root .dg-map .leaflet-control-layers-base label { margin: 2px 0; }
 #dash-root .dg-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); align-items: center; }
 #dash-root .dg-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
-#dash-root .dg-dog { width: 74px; height: 74px; border-radius: 50%; overflow: visible; background: #f6f1e7; border: 2px solid #1e2321; box-shadow: 0 2px 8px rgba(0,0,0,.45); display: grid; place-items: center; transform: translate(-50%, -50%); position: relative; }
-#dash-root .dg-dog::after { content: ''; position: absolute; inset: -8px; border-radius: 50%; border: 2px solid var(--color-warn); animation: dg-pulse 2s ease-out infinite; }
+#dash-root .dg-dog { width: 56px; height: 56px; border-radius: 50%; overflow: visible; background: #f6f1e7; border: 2px solid #1e2321; box-shadow: 0 2px 8px rgba(0,0,0,.45); display: grid; place-items: center; transform: translate(-50%, -50%); position: relative; }
+#dash-root .dg-dog::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid var(--color-warn); animation: dg-pulse 2s ease-out infinite; }
 @keyframes dg-pulse { 0% { opacity: .9; transform: scale(.75); } 100% { opacity: 0; transform: scale(1.25); } }
 @media (prefers-reduced-motion: reduce) { #dash-root .dg-dog::after { animation: none; opacity: .6; } }
 #dash-root .dg-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); gap: var(--cds-gap-md); }
@@ -166,7 +166,7 @@
   // The dog icon: an African wild dog side on (round ears, patched coat, white tail tip)
   // The map icon: the same coloured drawing as at the top, in the pose of the newest movement level
   // (lying down, walking, trotting, running).
-  const DOG_ICON = pose => (DOG_ART[pose] || DOG_ART.low).replace('<svg ', '<svg width="70" height="40" aria-hidden="true" ');
+  const DOG_ICON = pose => (DOG_ART[pose] || DOG_ART.low).replace('<svg ', '<svg width="52" height="30" aria-hidden="true" ');
 
   // Drawings of our dog for the newest movement level: lying down (no movement), walking (low),
   // trotting (medium), running (high). Dark coat with tan and cream patches, white tail tip, and the collar
