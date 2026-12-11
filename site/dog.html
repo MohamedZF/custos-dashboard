@@ -85,7 +85,7 @@
     <div class="dg-hero">
       <div class="dg-hero-text">
         <h1>African wild dog</h1>
-        <p class="dg-lead">One dog wearing two tags: <b>Custos V12.2</b> (3B4B171) and <b>Custos V12.5</b> (3B4D86A). Their GPS searches are set off from each other, so together they give a position about every 15 minutes. Everything on this page combines the two tags as one animal.</p>
+        <p class="dg-lead">One dog wearing two tags: <b>Custos V12.2</b> (3B4B171) and <b>Custos V12.5</b> (3B4D86A). Their GPS searches are set off from each other, so together they give a position about every 15 minutes. Everything on this page combines the two tags as one animal, from when they went on the dog: <b>11 Dec 2026, 07:00 SAST</b>. Earlier data from the tags is left out here.</p>
       </div>
       <figure class="dg-art" id="dog-art" aria-live="polite"><div id="dog-art-img"></div><figcaption id="dog-art-cap">–</figcaption></figure>
     </div>
@@ -123,6 +123,8 @@
     { id: '3B4B171', name: 'Custos V12.2', short: 'Tag 2', color: '#4f8ff7' },
     { id: '3B4D86A', name: 'Custos V12.5', short: 'Tag 5', color: '#e0a23a' },
   ];
+  // The tags went on the dog on 11 Dec 2026; nothing from before 07:00 SAST that morning is about the dog.
+  const DOG_FROM = Date.UTC(2026, 11, 11, 5, 0, 0) / 1000;   // 07:00 SAST
   const REFRESH_MS = 5 * 60 * 1000;
   const CF = window.CustosFrames;
   const $ = id => document.getElementById(id);
@@ -194,7 +196,7 @@
       if (f.type === 'position' && f.d && CF.gpsAccFor(tag.id, f.time)) f.acc = (fwAt(f.time) >= verNum('0.8.17') ? CF.ACC_M2 : CF.ACC_M)[f.d.hdop];
       f.isFix = !!(f.d && (f.type === 'position' || f.type === 'start-up') && (f.d.fix === 'FIX' || f.d.fix === 'FIX_POOR') && f.d.position);
     });
-    return all;
+    return all.filter(f => f.time >= DOG_FROM);   // older start-up frames still set the accuracy table above
   }
 
   async function load(force) {
