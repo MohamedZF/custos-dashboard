@@ -132,19 +132,34 @@
   const actLevel = v => v === 0 ? 'No movement' : v <= 2 ? 'Low' : v <= 4 ? 'Medium' : 'High';
   const verNum = v => { const p = String(v || '').split('.').map(Number); return p.length === 3 && p.every(n => !isNaN(n)) ? p[0] * 1e6 + p[1] * 1e3 + p[2] : 0; };
   // The dog icon: an African wild dog side on (round ears, patched coat, white tail tip)
-  const DOG_SVG = `<svg viewBox="0 0 64 48" width="34" height="26" aria-hidden="true">
-    <path d="M17 22 C11 22 8 28 6 33" fill="none" stroke="#2b2118" stroke-width="3.2" stroke-linecap="round"/>
-    <circle cx="6" cy="33.5" r="2.8" fill="#fff" stroke="#2b2118" stroke-width="1"/>
-    <rect x="18" y="27" width="3.4" height="15" rx="1.4" fill="#2b2118"/><rect x="23.5" y="27" width="3.4" height="15" rx="1.4" fill="#5a4630"/>
-    <rect x="37" y="27" width="3.4" height="15" rx="1.4" fill="#2b2118"/><rect x="42" y="27" width="3.4" height="15" rx="1.4" fill="#5a4630"/>
-    <ellipse cx="31" cy="23.5" rx="15" ry="7.5" fill="#2b2118"/>
-    <ellipse cx="26" cy="21.5" rx="5.5" ry="3.2" fill="#c8892b"/><ellipse cx="36.5" cy="26" rx="4.2" ry="2.4" fill="#e9dcc2"/><ellipse cx="20" cy="25.5" rx="3" ry="2" fill="#c8892b"/>
-    <path d="M41 21 L48 13 L53 16 L46 25 Z" fill="#2b2118"/>
-    <ellipse cx="52" cy="14" rx="6" ry="4.6" fill="#2b2118"/>
-    <path d="M55.5 12 L62.5 14.6 L62 16.4 L56 17.6 Z" fill="#2b2118"/>
-    <ellipse cx="49" cy="6.5" rx="3.2" ry="5" fill="#2b2118"/><ellipse cx="54.5" cy="7" rx="2.8" ry="4.6" fill="#2b2118"/>
-    <ellipse cx="49" cy="7" rx="1.4" ry="3" fill="#c8892b"/>
-  </svg>`;
+  // The map icon: a simple wild dog side on (round ears, patched coat, white tail tip) in four poses that
+  // follow the newest movement level, like the drawing at the top: rest (lying), low (walk),
+  // medium (trot), high (run).
+  const DOG_ICON = pose => {
+    const P = {
+      rest:   { body: [31, 33, 15, 6.5], legs: null, head: 'translate(1 15) rotate(8 52 14)', neck: 'M41 30 L49 26 L53 31 L45 35 Z', tail: 'M17 34 C11 37 7 39 3 39', tip: [3, 39], ears: 6 },
+      low:    { body: [31, 23.5, 15, 7.5], legs: [0, -8, 6, -4], head: '', neck: 'M41 21 L48 13 L53 16 L46 25 Z', tail: 'M17 22 C11 22 8 28 6 33', tip: [6, 33.5], ears: 0 },
+      medium: { body: [31, 22.5, 15.5, 7.3], legs: [-24, 22, 24, -22], head: 'translate(1 1)', neck: 'M41 20 L48 13 L53 16 L46 24 Z', tail: 'M17 21 C11 20 7 23 4 27', tip: [4, 27.5], ears: 8 },
+      high:   { body: [31, 21, 16.5, 6.8], legs: [52, 40, -46, -58], head: 'translate(-2 3) rotate(10 52 14)', neck: 'M42 19 L48 15 L52 18 L45 23 Z', tail: 'M16 20 C12 19 8 18 5 18', tip: [5, 18], ears: 26 },
+    }[pose] || null;
+    const [bx, by, brx, bry] = P.body;
+    const leg = (x, a, c) => `<rect x="${x}" y="${by + 3}" width="3.4" height="15" rx="1.4" fill="${c}" transform="rotate(${a} ${x + 1.7} ${by + 3})"/>`;
+    const legs = P.legs ? leg(18, P.legs[0], '#5a4630') + leg(23.5, P.legs[1], '#2b2118') + leg(37, P.legs[2], '#5a4630') + leg(42, P.legs[3], '#2b2118')
+      : `<rect x="44" y="${by + 2}" width="15" height="3.2" rx="1.4" fill="#2b2118"/><rect x="46" y="${by + 4.6}" width="14" height="3" rx="1.4" fill="#5a4630"/><ellipse cx="19" cy="${by + 5}" rx="7" ry="2.6" fill="#2b2118"/>`;
+    return `<svg viewBox="0 0 64 48" width="36" height="27" aria-hidden="true">
+      <path d="${P.tail}" fill="none" stroke="#2b2118" stroke-width="3.2" stroke-linecap="round"/>
+      <circle cx="${P.tip[0]}" cy="${P.tip[1]}" r="2.8" fill="#fff" stroke="#2b2118" stroke-width="1"/>
+      ${legs}
+      <ellipse cx="${bx}" cy="${by}" rx="${brx}" ry="${bry}" fill="#2b2118"/>
+      <ellipse cx="${bx - 5}" cy="${by - 2}" rx="5.5" ry="3.2" fill="#c8892b"/><ellipse cx="${bx + 5.5}" cy="${by + 2.5}" rx="4.2" ry="2.4" fill="#e9dcc2"/><ellipse cx="${bx - 11}" cy="${by + 2}" rx="3" ry="2" fill="#c8892b"/>
+      <path d="${P.neck}" fill="#2b2118"/>
+      <g transform="${P.head}">
+        <ellipse cx="52" cy="14" rx="6" ry="4.6" fill="#2b2118"/>
+        <path d="M55.5 12 L62.5 14.6 L62 16.4 L56 17.6 Z" fill="#2b2118"/>
+        <g transform="rotate(${-P.ears} 51 11)"><ellipse cx="49" cy="6.5" rx="3.2" ry="5" fill="#2b2118"/><ellipse cx="54.5" cy="7" rx="2.8" ry="4.6" fill="#2b2118"/><ellipse cx="49" cy="7" rx="1.4" ry="3" fill="#c8892b"/></g>
+      </g>
+    </svg>`;
+  };
 
   // Drawings of our dog for the newest movement level: lying down (no movement), walking (low),
   // trotting (medium), running (high). Dark coat with tan and cream patches, white tail tip, and the collar
@@ -216,7 +231,9 @@
     const all = DOG.flatMap(t => tags[t.id] ? tags[t.id].frames : []).sort((a, b) => a.time - b.time);
     const fixes = all.filter(f => f.isFix);
     const inRange = fixes.filter(f => f.time >= cut);
-    drawMap(inRange, fixes[fixes.length - 1] || null);
+    // the map's dog takes the pose of the newest movement level, like the drawing at the top
+    const act0 = newestAct(all), pose0 = act0 ? ART_FOR[actLevel(act0.v)] : 'low';
+    drawMap(inRange, fixes[fixes.length - 1] || null, pose0);
     // legend and spacing between fixes
     const gaps = inRange.slice(1).map((f, i) => (f.time - inRange[i].time) / 60);
     const per = DOG.map(t => `<span><i style="background:${t.color}"></i>${esc(t.short)} (${esc(t.name)}): ${inRange.filter(f => f.tag === t).length} fixes</span>`).join('');
@@ -225,7 +242,7 @@
     $('tag-cards').innerHTML = DOG.map(t => tagCard(t, tags[t.id] ? tags[t.id].frames : [], cut)).join('');
   }
 
-  function drawMap(pts, newest) {
+  function drawMap(pts, newest, pose) {
     if (typeof L === 'undefined') return;
     if (!map) {
       map = L.map('map', { zoomSnap: 0.5, scrollWheelZoom: false });
@@ -242,7 +259,7 @@
         .bindPopup(popup(f)).addTo(layer);
     });
     if (newest) {
-      dogMarker = L.marker(newest.d.position, { icon: L.divIcon({ className: '', html: `<div class="dg-dog" title="The dog: newest fix">${DOG_SVG}</div>`, iconSize: [0, 0] }), zIndexOffset: 1000, title: 'The dog, newest fix' })
+      dogMarker = L.marker(newest.d.position, { icon: L.divIcon({ className: '', html: `<div class="dg-dog" title="The dog: newest fix (${ART_ALT[pose].replace('The dog ', '')})">${DOG_ICON(pose)}</div>`, iconSize: [0, 0] }), zIndexOffset: 1000, title: 'The dog, newest fix' })
         .bindPopup('<b>The dog: newest fix</b><br>' + popup(newest)).addTo(layer);
     }
     if (!fitted) {
