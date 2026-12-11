@@ -21,6 +21,9 @@
 #dash-root .dg-hero-text { flex: 0 1 44rem; min-width: 0; }
 #dash-root .dg-art { margin: 0; flex: 0 0 auto; width: 280px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 #dash-root .dg-art svg { width: 280px; height: auto; display: block; }
+/* white outline so the dark coat and legs show on the dark page; no ground shadow */
+#dash-root .dg-art svg { filter: drop-shadow(1.4px 0 0 #fff) drop-shadow(-1.4px 0 0 #fff) drop-shadow(0 1.4px 0 #fff) drop-shadow(0 -1.4px 0 #fff); }
+#dash-root .dg-art svg > ellipse:first-child, #dash-root .dg-art svg text { display: none; }
 #dash-root .dg-art figcaption { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); text-align: center; }
 #dash-root .dg-art figcaption b { color: var(--color-fg); }
 #dash-root .dg-meta b { color: var(--color-fg); font-weight: 600; }
